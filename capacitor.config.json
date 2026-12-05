@@ -1,0 +1,8 @@
+{
+  "appId": "com.dailyneeds.customer",
+  "appName": "Daily Needs",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
