@@ -1,0 +1,6 @@
+{
+  "name": "Daily Needs",
+  "description": "Quick commerce grocery and daily needs delivery application for instant orders and fast local delivery.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
