@@ -1,13 +1,25 @@
-name: Build Android APK
+name: Build Daily Needs Android APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'android/**'
+      - 'capacitor.config.json'
+      - 'package.json'
+      - 'src/**'
 
 jobs:
   build-apk:
+    name: Build Daily Needs Android APK
     runs-on: ubuntu-latest
 
     steps:
+      - name: Build Started
+        run: echo "Starting Daily Needs Android APK build pipeline..."
+
       - name: Checkout Repository
         uses: actions/checkout@v4
 
@@ -17,10 +29,10 @@ jobs:
           node-version: '20'
           cache: 'npm'
 
-      - name: Install Dependencies
+      - name: Dependencies Installed
         run: npm install
 
-      - name: Build Web App
+      - name: Web App Built
         run: npm run build
 
       - name: Set up JDK 17
@@ -32,17 +44,27 @@ jobs:
       - name: Add Capacitor Android Platform
         run: npx cap add android || true
 
-      - name: Sync Capacitor
+      - name: Android Project Synced
         run: npx cap sync android
 
       - name: Grant execute permission for gradlew
         run: cd android && chmod +x gradlew
 
-      - name: Build Debug APK with Gradle
+      - name: APK Generated
         run: cd android && ./gradlew assembleDebug
 
-      - name: Upload APK Artifact
+      - name: Verify APK Exists
+        run: |
+          if [ -f "android/app/build/outputs/apk/debug/app-debug.apk" ]; then
+            echo "APK verified at android/app/build/outputs/apk/debug/app-debug.apk"
+          else
+            echo "Error: APK file not found!"
+            exit 1
+          fi
+
+      - name: APK Uploaded
         uses: actions/upload-artifact@v4
         with:
-          name: DailyNeeds-Debug-APK
+          name: DAILY-NEEDS-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
