@@ -47,26 +47,20 @@ import {
   RotateCcw,
   MessageSquare,
   Info,
-  BookOpen,
-  Apple,
-  Carrot,
-  Milk,
-  Croissant,
-  Cookie,
-  Flame,
-  Candy,
-  CupSoda,
-  Coffee,
-  Home as HomeIcon,
-  SprayCan,
-  Baby,
-  Wheat
+  BookOpen
 } from 'lucide-react';
 
 export default function App() {
   const [db, setDb] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [currentUser, setCurrentUser] = useState<any>(null);
+  const [currentUser, setCurrentUser] = useState<any>(() => {
+    try {
+      const saved = localStorage.getItem('daily_needs_user');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
 
   // Navigation & Tabs
   const [activeTab, setActiveTab] = useState<'home' | 'categories' | 'search' | 'orders' | 'profile'>('home');
@@ -75,35 +69,73 @@ export default function App() {
   const [selectedProduct, setSelectedProduct] = useState<any>(null);
   const [selectedOrderDetails, setSelectedOrderDetails] = useState<any>(null);
 
-  // Cart & Wishlist
-  const [cart, setCart] = useState<any[]>([]);
-  const [savedCart, setSavedCart] = useState<any[]>([]);
-  const [wishlist, setWishlist] = useState<string[]>([]);
+  // Cart & Wishlist with localStorage persistence
+  const [cart, setCart] = useState<any[]>(() => {
+    try {
+      const saved = localStorage.getItem('daily_needs_cart');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [savedCart, setSavedCart] = useState<any[]>(() => {
+    try {
+      const saved = localStorage.getItem('daily_needs_saved_cart');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [wishlist, setWishlist] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('daily_needs_wishlist');
+      return saved ? JSON.parse(saved) : ['prod-1', 'prod-4'];
+    } catch {
+      return ['prod-1', 'prod-4'];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('daily_needs_cart', JSON.stringify(cart));
+    } catch {}
+  }, [cart]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('daily_needs_saved_cart', JSON.stringify(savedCart));
+    } catch {}
+  }, [savedCart]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('daily_needs_wishlist', JSON.stringify(wishlist));
+    } catch {}
+  }, [wishlist]);
+
+  useEffect(() => {
+    try {
+      if (currentUser) {
+        localStorage.setItem('daily_needs_user', JSON.stringify(currentUser));
+      } else {
+        localStorage.removeItem('daily_needs_user');
+      }
+    } catch {}
+  }, [currentUser]);
+
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [appliedCoupon, setAppliedCoupon] = useState<any>(null);
   const [couponCodeInput, setCouponCodeInput] = useState('');
 
   // Checkout modal
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
-  const [checkoutStep, setCheckoutStep] = useState(1);
-  const [selectedAddressId, setSelectedAddressId] = useState('');
-  const [newAddressForm, setNewAddressForm] = useState({
-    type: 'Home', name: '', phone: '', houseNo: '', landmark: '', city: 'Mumbai', state: 'Maharashtra', pincode: '', instructions: ''
-  });
-  const [isAddingAddress, setIsAddingAddress] = useState(false);
 
-  // Orders & Returns
+  // Orders & Support Modals
   const [orderTab, setOrderTab] = useState<'all' | 'active' | 'delivered' | 'cancelled' | 'saved'>('all');
-  const [cancelModalOrder, setCancelModalOrder] = useState<any>(null);
-  const [cancelReason, setCancelReason] = useState('');
-  const [returnModalOrder, setReturnModalOrder] = useState<any>(null);
-  const [returnForm, setReturnForm] = useState({ reason: 'Damaged item received', description: '', qty: 1 });
-
-  // Reviews & Support
-  const [reviewModalProduct, setReviewModalProduct] = useState<any>(null);
-  const [reviewForm, setReviewForm] = useState({ rating: 5, comment: '' });
   const [supportModal, setSupportModal] = useState(false);
-  const [supportForm, setSupportForm] = useState({ subject: 'Order query', message: '' });
+  const [supportForm, setSupportForm] = useState({ subject: 'Order delivery delay or inquiry', message: '' });
 
   // Auth Modal
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
@@ -130,8 +162,8 @@ export default function App() {
       const data = await res.json();
       setDb(data);
       if (!currentUser && data.users.length > 0) {
-        setCurrentUser(data.users[0]);
-        setWishlist(data.wishlist || []);
+        // Default demo customer if none set
+        setCurrentUser(data.users.find((u: any) => u.role === 'customer') || data.users[0]);
       }
       setLoading(false);
     } catch (e) {
@@ -186,6 +218,7 @@ export default function App() {
 
   const logout = () => {
     setCurrentUser(null);
+    localStorage.removeItem('daily_needs_user');
     setIsAuthModalOpen(true);
     showToast('Logged out successfully');
   };
@@ -304,6 +337,23 @@ export default function App() {
     }
   };
 
+  const handleSupportSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await fetch('/api/support', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...supportForm, customerId: currentUser?.id, customerName: currentUser?.name })
+      });
+      if (!res.ok) throw new Error('Failed to submit support ticket');
+      showToast('Support ticket submitted successfully. Our team will contact you shortly.');
+      setSupportModal(false);
+      setSupportForm({ subject: 'Order query', message: '' });
+    } catch (e: any) {
+      showToast(e.message);
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-emerald-50 flex flex-col items-center justify-center text-emerald-800">
@@ -328,11 +378,11 @@ export default function App() {
       <header className="bg-emerald-700 text-white shadow-md sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
           <div className="flex items-center space-x-3">
-            <div onClick={() => setActiveTab('home')} className="w-10 h-10 bg-white text-emerald-700 rounded-xl flex items-center justify-center font-black text-xl shadow cursor-pointer">
+            <div onClick={() => { setSelectedProduct(null); setSelectedOrderDetails(null); setActiveTab('home'); }} className="w-10 h-10 bg-white text-emerald-700 rounded-xl flex items-center justify-center font-black text-xl shadow cursor-pointer">
               DN
             </div>
             <div>
-              <h1 className="text-lg font-black tracking-tight cursor-pointer" onClick={() => setActiveTab('home')}>DAILY NEEDS</h1>
+              <h1 className="text-lg font-black tracking-tight cursor-pointer" onClick={() => { setSelectedProduct(null); setSelectedOrderDetails(null); setActiveTab('home'); }}>DAILY NEEDS</h1>
               <div className="flex items-center space-x-1 text-xs text-emerald-200">
                 <MapPin className="w-3.5 h-3.5 text-emerald-300" />
                 <span className="truncate max-w-[200px] sm:max-w-xs">{currentUser?.address || 'Set delivery location'}</span>
@@ -349,6 +399,8 @@ export default function App() {
               value={searchQuery}
               onChange={e => {
                 setSearchQuery(e.target.value);
+                setSelectedProduct(null);
+                setSelectedOrderDetails(null);
                 setActiveTab('search');
               }}
               className="w-full pl-11 pr-4 py-2 bg-white text-gray-900 rounded-2xl text-sm focus:outline-hidden shadow-xs"
@@ -390,6 +442,8 @@ export default function App() {
             wishlist={wishlist}
             setSelectedProduct={setSelectedProduct}
             showToast={showToast}
+            currentUser={currentUser}
+            setIsAuthModalOpen={setIsAuthModalOpen}
           />
         ) : selectedOrderDetails ? (
           <OrderDetailsView
@@ -445,6 +499,7 @@ export default function App() {
                 moveToCartFromSaved={moveToCartFromSaved}
                 fetchBootstrap={fetchBootstrap}
                 showToast={showToast}
+                setSupportModal={setSupportModal}
               />
             )}
 
@@ -457,6 +512,7 @@ export default function App() {
                 setIsAuthModalOpen={setIsAuthModalOpen}
                 showToast={showToast}
                 fetchBootstrap={fetchBootstrap}
+                setSupportModal={setSupportModal}
               />
             )}
           </>
@@ -501,6 +557,45 @@ export default function App() {
           fetchBootstrap={fetchBootstrap}
           showToast={showToast}
         />
+      )}
+
+      {/* Support Ticket Modal */}
+      {supportModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl relative space-y-4">
+            <button onClick={() => setSupportModal(false)} className="absolute top-4 right-4 p-2 text-gray-400 hover:text-gray-600">
+              <X className="w-5 h-5" />
+            </button>
+            <h3 className="text-xl font-bold text-gray-900">Customer Support & Help</h3>
+            <p className="text-xs text-gray-500">Have questions about your order or delivery? Send us a message.</p>
+            <form onSubmit={handleSupportSubmit} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Subject</label>
+                <input
+                  type="text"
+                  required
+                  value={supportForm.subject}
+                  onChange={e => setSupportForm({ ...supportForm, subject: e.target.value })}
+                  className="w-full p-3 rounded-xl border border-gray-300"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Message / Complaint</label>
+                <textarea
+                  rows={4}
+                  required
+                  value={supportForm.message}
+                  onChange={e => setSupportForm({ ...supportForm, message: e.target.value })}
+                  className="w-full p-3 rounded-xl border border-gray-300"
+                  placeholder="Describe your issue regarding products, delivery or payment..."
+                />
+              </div>
+              <button type="submit" className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl shadow transition text-sm">
+                Submit Support Ticket
+              </button>
+            </form>
+          </div>
+        </div>
       )}
 
       {/* Notifications Drawer */}
@@ -732,7 +827,7 @@ function HomeView({ db, addToCart, toggleWishlist, wishlist, setSelectedProduct,
         </div>
       </div>
 
-      {/* Shop by Category Carousel */}
+      {/* Shop by Category Grid */}
       <div>
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-base font-bold text-gray-900">Shop By Category</h3>
@@ -990,9 +1085,35 @@ function ProductGrid({ products, addToCart, toggleWishlist, wishlist, setSelecte
 }
 
 // ================= PRODUCT DETAIL VIEW =================
-function ProductDetailView({ product, db, addToCart, toggleWishlist, wishlist, setSelectedProduct, showToast }: any) {
+function ProductDetailView({ product, db, addToCart, toggleWishlist, wishlist, setSelectedProduct, showToast, currentUser, setIsAuthModalOpen }: any) {
   const isWishlisted = wishlist.includes(product.id);
   const similar = (db?.products || []).filter((p: any) => p.categoryId === product.categoryId && p.id !== product.id);
+
+  const [reviewForm, setReviewForm] = useState({ rating: 5, comment: '' });
+  const [submittingReview, setSubmittingReview] = useState(false);
+
+  const handleReviewSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      return;
+    }
+    setSubmittingReview(true);
+    try {
+      const res = await fetch('/api/reviews', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...reviewForm, productId: product.id, customerId: currentUser.id, customerName: currentUser.name })
+      });
+      if (!res.ok) throw new Error('Failed to submit review');
+      showToast('Review submitted successfully!');
+      setReviewForm({ rating: 5, comment: '' });
+    } catch (e: any) {
+      showToast(e.message);
+    } finally {
+      setSubmittingReview(false);
+    }
+  };
 
   return (
     <div className="space-y-8 animate-in fade-in duration-300 max-w-4xl mx-auto">
@@ -1061,6 +1182,45 @@ function ProductDetailView({ product, db, addToCart, toggleWishlist, wishlist, s
         </div>
       </div>
 
+      {/* Verified Purchase Review Form */}
+      <div className="bg-white rounded-3xl p-6 md:p-8 border border-gray-200 shadow-xs space-y-4">
+        <h3 className="text-lg font-bold text-gray-900">Write a Review</h3>
+        <form onSubmit={handleReviewSubmit} className="space-y-4 text-xs">
+          <div>
+            <label className="block font-semibold text-gray-700 mb-1">Rating (1 to 5 Stars)</label>
+            <select
+              value={reviewForm.rating}
+              onChange={e => setReviewForm({ ...reviewForm, rating: Number(e.target.value) })}
+              className="w-full p-3 rounded-xl border border-gray-300 bg-white"
+            >
+              <option value="5">⭐⭐⭐⭐⭐ (5 - Excellent)</option>
+              <option value="4">⭐⭐⭐⭐ (4 - Very Good)</option>
+              <option value="3">⭐⭐⭐ (3 - Average)</option>
+              <option value="2">⭐⭐ (2 - Poor)</option>
+              <option value="1">⭐ (1 - Terrible)</option>
+            </select>
+          </div>
+          <div>
+            <label className="block font-semibold text-gray-700 mb-1">Your Review Comment</label>
+            <textarea
+              rows={3}
+              required
+              value={reviewForm.comment}
+              onChange={e => setReviewForm({ ...reviewForm, comment: e.target.value })}
+              className="w-full p-3 rounded-xl border border-gray-300"
+              placeholder="How was the product freshness and quality?"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={submittingReview}
+            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2.5 rounded-xl shadow transition text-xs"
+          >
+            Submit Review
+          </button>
+        </form>
+      </div>
+
       {/* Similar Products */}
       {similar.length > 0 && (
         <div className="space-y-4">
@@ -1073,7 +1233,7 @@ function ProductDetailView({ product, db, addToCart, toggleWishlist, wishlist, s
 }
 
 // ================= 4. ORDERS & TRACKING VIEW =================
-function OrdersView({ db, currentUser, orderTab, setOrderTab, setSelectedOrderDetails, savedCart, moveToCartFromSaved, fetchBootstrap, showToast }: any) {
+function OrdersView({ db, currentUser, orderTab, setOrderTab, setSelectedOrderDetails, savedCart, moveToCartFromSaved, fetchBootstrap, showToast, setSupportModal }: any) {
   const orders = (db?.orders || []).filter((o: any) => o.customerId === currentUser?.id);
 
   const filteredOrders = orders.filter((o: any) => {
@@ -1260,7 +1420,7 @@ function OrderDetailsView({ order, setSelectedOrderDetails, showToast, fetchBoot
           </div>
         </div>
 
-        {/* Visual Timeline (14 supported statuses) */}
+        {/* Visual Timeline */}
         <div className="space-y-3">
           <h4 className="font-bold text-xs text-gray-700 uppercase tracking-wider">Order Status Timeline</h4>
           <div className="bg-emerald-50 p-4 rounded-2xl border border-emerald-100 flex items-center justify-between">
@@ -1415,7 +1575,7 @@ function OrderDetailsView({ order, setSelectedOrderDetails, showToast, fetchBoot
 }
 
 // ================= 5. PROFILE & SETTINGS VIEW =================
-function ProfileView({ db, currentUser, setCurrentUser, logout, setIsAuthModalOpen, showToast, fetchBootstrap }: any) {
+function ProfileView({ db, currentUser, setCurrentUser, logout, setIsAuthModalOpen, showToast, fetchBootstrap, setSupportModal }: any) {
   const [profileForm, setProfileForm] = useState(currentUser || {});
   const addresses = (db?.addresses || []).filter((a: any) => a.customerId === currentUser?.id);
   const [isAddrModalOpen, setIsAddrModalOpen] = useState(false);
@@ -1522,7 +1682,14 @@ function ProfileView({ db, currentUser, setCurrentUser, logout, setIsAuthModalOp
           </div>
         </div>
 
-        <div className="pt-6 border-t border-gray-100 flex items-center justify-between">
+        {/* Customer Support & Policies */}
+        <div className="pt-6 border-t border-gray-100 flex flex-wrap gap-3">
+          <button
+            onClick={() => setSupportModal(true)}
+            className="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold px-6 py-2.5 rounded-xl text-xs transition border border-emerald-200"
+          >
+            Customer Support & FAQs
+          </button>
           <button onClick={logout} className="bg-red-50 hover:bg-red-100 text-red-700 font-bold px-6 py-2.5 rounded-xl text-xs transition border border-red-200">
             Log Out
           </button>
