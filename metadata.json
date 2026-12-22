@@ -1,0 +1,6 @@
+{
+  "name": "Daily Needs",
+  "description": "Modern colourful grocery shopping application for daily needs",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
