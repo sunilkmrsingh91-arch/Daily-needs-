@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.R
 import com.example.model.Category
 import com.example.model.Product
@@ -45,9 +46,11 @@ fun HomeScreen(
     val products by viewModel.products.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+    val errorMessage by viewModel.errorMessage.collectAsState()
 
     val filteredProducts = products.filter { product ->
-        val matchesCategory = selectedCategory == null || product.categoryId == selectedCategory
+        val matchesCategory = selectedCategory == null || product.categoryId.equals(selectedCategory, ignoreCase = true)
         val matchesSearch = searchQuery.isBlank() || product.name.contains(searchQuery, ignoreCase = true)
         matchesCategory && matchesSearch
     }
@@ -113,7 +116,7 @@ fun HomeScreen(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { viewModel.setSearchQuery(it) },
-                        placeholder = { Text("Search atta, milk, fruits, veggies...") },
+                        placeholder = { Text("Search products from Admin Panel...") },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search", tint = DailyGreenDark) },
                         shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -147,6 +150,26 @@ fun HomeScreen(
                         .height(170.dp),
                     contentScale = ContentScale.Crop
                 )
+            }
+        }
+
+        // Error or Loading State Banner
+        if (errorMessage != null) {
+            item {
+                Surface(
+                    color = Color(0xFFFEE2E2),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = "Notice: $errorMessage (Showing live/fallback catalog)",
+                        color = Color(0xFFB91C1C),
+                        modifier = Modifier.padding(12.dp),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
         }
 
@@ -199,7 +222,7 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (selectedCategory != null) "Filtered Products" else "Popular Daily Needs",
+                    text = if (selectedCategory != null) "Filtered Products" else "Catalog Products (Admin Panel)",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
@@ -212,8 +235,19 @@ fun HomeScreen(
             }
         }
 
-        // Products Grid
-        if (filteredProducts.isEmpty()) {
+        // Loading or Products Grid
+        if (isLoading) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = DailyGreenPrimary)
+                }
+            }
+        } else if (filteredProducts.isEmpty()) {
             item {
                 Box(
                     modifier = Modifier
@@ -222,7 +256,7 @@ fun HomeScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "No products found matching your search.",
+                        text = "No products found in Firestore catalog.",
                         color = Color.Gray,
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -316,16 +350,25 @@ fun ProductCard(
                     .background(DailyGreenLight),
                 contentAlignment = Alignment.Center
             ) {
-                Text(text = getProductEmoji(product.name), fontSize = 42.sp)
+                if (product.imageUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = product.imageUrl,
+                        contentDescription = product.name,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Text(text = getProductEmoji(product.name), fontSize = 42.sp)
+                }
                 
-                if (product.badge != null) {
+                if (!product.inStock || product.badge != null) {
                     Surface(
-                        color = DailyOrange,
+                        color = if (!product.inStock) Color(0xFFDC2626) else DailyOrange,
                         shape = RoundedCornerShape(bottomEnd = 8.dp),
                         modifier = Modifier.align(Alignment.TopStart)
                     ) {
                         Text(
-                            text = product.badge,
+                            text = if (!product.inStock) "अभी उपलब्ध नहीं है" else product.badge ?: "",
                             color = Color.White,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
@@ -378,7 +421,14 @@ fun ProductCard(
                     }
                 }
 
-                if (quantity == 0) {
+                if (!product.inStock) {
+                    Text(
+                        text = "Unavailable",
+                        fontSize = 11.sp,
+                        color = Color.Red,
+                        fontWeight = FontWeight.Bold
+                    )
+                } else if (quantity == 0) {
                     Button(
                         onClick = onAddToCart,
                         colors = ButtonDefaults.buttonColors(containerColor = DailyGreenPrimary),

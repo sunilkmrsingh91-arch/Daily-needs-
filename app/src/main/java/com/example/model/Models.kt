@@ -16,7 +16,8 @@ data class Product(
     val unit: String,
     val inStock: Boolean,
     val rating: Double,
-    val badge: String? = null
+    val badge: String? = null,
+    val imageUrl: String = ""
 )
 
 data class CartItem(
