@@ -1,7 +1,6 @@
 package com.example.data
 
 import android.content.Context
-import com.example.R
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -13,8 +12,7 @@ data class FirestoreProduct(
     val price: Double = 0.0,
     val originalPrice: Double = 0.0,
     val imageUrl: String = "",
-    val category: String = "",
-    val unit: String = "1 kg",
+    val categoryId: String = "",
     val isActive: Boolean = true,
     val inStock: Boolean = true
 )
@@ -27,31 +25,29 @@ data class FirestoreCategory(
 )
 
 class FirestoreRepository(context: Context) {
-    private val databaseId = context.getString(R.string.firestore_database_id)
-    private val db = FirebaseFirestore.getInstance(databaseId)
+    // Use FirebaseFirestore.getInstance() for the existing (default) database without custom database ID dependency
+    private val db = FirebaseFirestore.getInstance()
 
-    fun getProductsFlow(): Flow<List<FirestoreProduct>> = callbackFlow {
+    fun getProductsFlow(): Flow<Result<List<FirestoreProduct>>> = callbackFlow {
         val listener = db.collection("products")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    trySend(emptyList())
+                    trySend(Result.failure(error))
                     return@addSnapshotListener
                 }
                 if (snapshot != null) {
                     val products = snapshot.documents.mapNotNull { doc ->
                         val data = doc.data ?: return@mapNotNull null
-                        val name = (data["name"] as? String) ?: (data["title"] as? String) ?: "Product"
-                        val price = (data["sellingPrice"] as? Number)?.toDouble() 
-                            ?: (data["price"] as? Number)?.toDouble() 
+                        val name = (data["name"] as? String) ?: (data["title"] as? String) ?: return@mapNotNull null
+                        val price = (data["price"] as? Number)?.toDouble() 
+                            ?: (data["sellingPrice"] as? Number)?.toDouble() 
                             ?: (data["mrp"] as? Number)?.toDouble() ?: 0.0
                         val originalPrice = (data["mrp"] as? Number)?.toDouble() 
                             ?: (data["originalPrice"] as? Number)?.toDouble() ?: price
                         val imageUrl = (data["imageUrl"] as? String) 
-                            ?: (data["image"] as? String) 
-                            ?: (data["photo"] as? String) ?: ""
-                        val category = (data["category"] as? String) 
-                            ?: (data["categoryId"] as? String) ?: "General"
-                        val unit = (data["unit"] as? String) ?: "1 unit"
+                            ?: (data["image"] as? String) ?: ""
+                        val categoryId = (data["categoryId"] as? String) 
+                            ?: (data["category"] as? String) ?: ""
                         
                         val isActive = when (val active = data["isActive"] ?: data["active"]) {
                             is Boolean -> active
@@ -74,30 +70,29 @@ class FirestoreRepository(context: Context) {
                                 price = price,
                                 originalPrice = originalPrice,
                                 imageUrl = imageUrl,
-                                category = category,
-                                unit = unit,
+                                categoryId = categoryId,
                                 isActive = isActive,
                                 inStock = inStock
                             )
                         } else null
                     }
-                    trySend(products)
+                    trySend(Result.success(products))
                 }
             }
         awaitClose { listener.remove() }
     }
 
-    fun getCategoriesFlow(): Flow<List<FirestoreCategory>> = callbackFlow {
+    fun getCategoriesFlow(): Flow<Result<List<FirestoreCategory>>> = callbackFlow {
         val listener = db.collection("categories")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    trySend(emptyList())
+                    trySend(Result.failure(error))
                     return@addSnapshotListener
                 }
                 if (snapshot != null) {
                     val categories = snapshot.documents.mapNotNull { doc ->
                         val data = doc.data ?: return@mapNotNull null
-                        val name = (data["name"] as? String) ?: (data["title"] as? String) ?: "Category"
+                        val name = (data["name"] as? String) ?: (data["title"] as? String) ?: doc.id
                         val iconEmoji = (data["iconEmoji"] as? String) ?: (data["emoji"] as? String) ?: "🛍️"
                         val imageUrl = (data["imageUrl"] as? String) ?: (data["image"] as? String) ?: ""
                         FirestoreCategory(
@@ -107,7 +102,7 @@ class FirestoreRepository(context: Context) {
                             imageUrl = imageUrl
                         )
                     }
-                    trySend(categories)
+                    trySend(Result.success(categories))
                 }
             }
         awaitClose { listener.remove() }

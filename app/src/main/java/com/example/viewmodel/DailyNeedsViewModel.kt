@@ -4,8 +4,6 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.FirestoreRepository
-import com.example.data.FirestoreProduct
-import com.example.data.FirestoreCategory
 import com.example.model.CartItem
 import com.example.model.Product
 import com.example.model.Category
@@ -15,44 +13,17 @@ import kotlinx.coroutines.launch
 class DailyNeedsViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = FirestoreRepository(application)
 
-    private val _firestoreCategories = MutableStateFlow<List<FirestoreCategory>>(emptyList())
-    private val _firestoreProducts = MutableStateFlow<List<FirestoreProduct>>(emptyList())
+    private val _categories = MutableStateFlow<List<Category>>(emptyList())
+    val categories: StateFlow<List<Category>> = _categories.asStateFlow()
 
-    val categories: StateFlow<List<Category>> = combine(_firestoreCategories) { firestoreCatsList ->
-        val firestoreCats = firestoreCatsList.firstOrNull() ?: emptyList()
-        if (firestoreCats.isEmpty()) {
-            com.example.data.SampleData.categories
-        } else {
-            firestoreCats.map { cat ->
-                Category(id = cat.id, name = cat.name, iconEmoji = cat.iconEmoji, itemCount = 15)
-            }
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.example.data.SampleData.categories)
+    private val _products = MutableStateFlow<List<Product>>(emptyList())
+    val products: StateFlow<List<Product>> = _products.asStateFlow()
 
-    val products: StateFlow<List<Product>> = combine(_firestoreProducts) { firestoreProdsList ->
-        val firestoreProds = firestoreProdsList.firstOrNull() ?: emptyList()
-        if (firestoreProds.isEmpty()) {
-            com.example.data.SampleData.products
-        } else {
-            firestoreProds.map { prod ->
-                Product(
-                    id = prod.id,
-                    name = prod.name,
-                    categoryId = prod.category,
-                    price = prod.price,
-                    originalPrice = prod.originalPrice,
-                    unit = prod.unit,
-                    inStock = prod.inStock,
-                    rating = 4.5,
-                    badge = if (!prod.inStock) "अभी उपलब्ध नहीं है" else null,
-                    imageUrl = prod.imageUrl
-                )
-            }
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.example.data.SampleData.products)
+    private val _isLoading = MutableStateFlow(true)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
-    val isLoading = MutableStateFlow(true)
-    val errorMessage = MutableStateFlow<String?>(null)
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
     private val _cartItems = MutableStateFlow<List<CartItem>>(emptyList())
     val cartItems: StateFlow<List<CartItem>> = _cartItems.asStateFlow()
@@ -69,24 +40,51 @@ class DailyNeedsViewModel(application: Application) : AndroidViewModel(applicati
 
     fun loadData() {
         viewModelScope.launch {
-            isLoading.value = true
-            try {
-                repository.getCategoriesFlow().collect { cats ->
-                    _firestoreCategories.value = cats
+            _isLoading.value = true
+            _errorMessage.value = null
+
+            launch {
+                repository.getCategoriesFlow().collect { result ->
+                    result.fold(
+                        onSuccess = { firestoreCats ->
+                            val mappedCats = firestoreCats.map { cat ->
+                                Category(id = cat.id, name = cat.name, iconEmoji = cat.iconEmoji, itemCount = 0)
+                            }
+                            _categories.value = mappedCats
+                        },
+                        onFailure = { _ -> }
+                    )
                 }
-            } catch (e: Exception) {
-                errorMessage.value = e.localizedMessage
             }
-        }
-        viewModelScope.launch {
-            try {
-                repository.getProductsFlow().collect { prods ->
-                    _firestoreProducts.value = prods
-                    isLoading.value = false
+
+            launch {
+                repository.getProductsFlow().collect { result ->
+                    _isLoading.value = false
+                    result.fold(
+                        onSuccess = { firestoreProds ->
+                            _errorMessage.value = null
+                            val mappedProds = firestoreProds.map { prod ->
+                                Product(
+                                    id = prod.id,
+                                    name = prod.name,
+                                    categoryId = prod.categoryId,
+                                    price = prod.price,
+                                    originalPrice = prod.originalPrice,
+                                    unit = "1 unit",
+                                    inStock = prod.inStock,
+                                    rating = 4.5,
+                                    badge = if (!prod.inStock) "अभी उपलब्ध नहीं है" else null,
+                                    imageUrl = prod.imageUrl
+                                )
+                            }
+                            _products.value = mappedProds
+                        },
+                        onFailure = { err ->
+                            _errorMessage.value = err.localizedMessage ?: "Failed to connect to Firestore."
+                            _products.value = emptyList()
+                        }
+                    )
                 }
-            } catch (e: Exception) {
-                errorMessage.value = e.localizedMessage
-                isLoading.value = false
             }
         }
     }
@@ -130,8 +128,8 @@ class DailyNeedsViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     val cartTotalCount: Int
-        get() = _cartItems.value.sumOf { it.quantity }
+        get() = _cartItems.value.sumOf { item -> item.quantity }
 
     val cartSubtotal: Double
-        get() = _cartItems.value.sumOf { it.product.price * it.quantity }
+        get() = _cartItems.value.sumOf { item -> item.product.price * item.quantity }
 }
