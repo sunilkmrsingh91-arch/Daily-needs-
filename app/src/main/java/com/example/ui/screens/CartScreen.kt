@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -179,10 +180,20 @@ fun CartItemCard(
                 Box(
                     modifier = Modifier
                         .size(50.dp)
-                        .background(DailyGreenLight, RoundedCornerShape(8.dp)),
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(DailyGreenLight),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(text = getProductEmoji(cartItem.product.name), fontSize = 28.sp)
+                    if (cartItem.product.imageUrl.isNotBlank()) {
+                        coil.compose.AsyncImage(
+                            model = cartItem.product.imageUrl,
+                            contentDescription = cartItem.product.name,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                        )
+                    } else {
+                        Text(text = getProductEmoji(cartItem.product.name), fontSize = 28.sp)
+                    }
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {

@@ -44,6 +44,7 @@ fun HomeScreen(
 ) {
     val categories by viewModel.categories.collectAsState()
     val products by viewModel.products.collectAsState()
+    val cartItems by viewModel.cartItems.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
@@ -293,7 +294,7 @@ fun HomeScreen(
                                 Box(modifier = Modifier.weight(1f)) {
                                     ProductCard(
                                         product = product,
-                                        quantity = viewModel.getCartItemQuantity(product.id),
+                                        quantity = cartItems.find { it.product.id == product.id }?.quantity ?: 0,
                                         onAddToCart = { viewModel.addToCart(product) },
                                         onRemoveFromCart = { viewModel.removeFromCart(product.id) }
                                     )

@@ -26,7 +26,8 @@ sealed class Screen(val route: String, val title: String, val icon: ImageVector)
 @Composable
 fun MainContainer(viewModel: DailyNeedsViewModel) {
     var currentScreen by remember { mutableStateOf<Screen>(Screen.Home) }
-    val cartTotalCount = viewModel.cartTotalCount
+    val cartItems by viewModel.cartItems.collectAsState()
+    val cartTotalCount = cartItems.sumOf { it.quantity }
 
     Scaffold(
         bottomBar = {
