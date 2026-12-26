@@ -80,7 +80,7 @@ fun MainContainer(viewModel: DailyNeedsViewModel) {
                     viewModel = viewModel,
                     onNavigateHome = { currentScreen = Screen.Home }
                 )
-                Screen.Profile -> ProfileScreen()
+                Screen.Profile -> ProfileScreen(viewModel = viewModel)
             }
         }
     }

@@ -7,6 +7,8 @@ import com.example.data.FirestoreRepository
 import com.example.model.CartItem
 import com.example.model.Product
 import com.example.model.Category
+import com.example.model.CustomerProfile
+import com.example.model.DeliveryAddress
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
@@ -33,6 +35,28 @@ class DailyNeedsViewModel(application: Application) : AndroidViewModel(applicati
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    // Customer Profile state
+    private val _customerProfile = MutableStateFlow(CustomerProfile())
+    val customerProfile: StateFlow<CustomerProfile> = _customerProfile.asStateFlow()
+
+    // Saved Delivery Addresses state
+    private val _addresses = MutableStateFlow(
+        listOf(
+            DeliveryAddress(
+                id = "addr_1",
+                houseNumber = "H.No. 45",
+                street = "Main Market Road",
+                villageOrTown = "Civil Lines",
+                district = "New Delhi",
+                state = "Delhi",
+                pincode = "110001",
+                landmark = "Near City Mall",
+                isDefault = true
+            )
+        )
+    )
+    val addresses: StateFlow<List<DeliveryAddress>> = _addresses.asStateFlow()
 
     init {
         loadData()
@@ -86,6 +110,49 @@ class DailyNeedsViewModel(application: Application) : AndroidViewModel(applicati
                     )
                 }
             }
+        }
+    }
+
+    fun updateProfile(name: String, mobile: String, email: String) {
+        _customerProfile.update { it.copy(fullName = name, mobile = mobile, email = email) }
+    }
+
+    fun addAddress(address: DeliveryAddress) {
+        _addresses.update { current ->
+            val newList = if (address.isDefault) {
+                current.map { it.copy(isDefault = false) }
+            } else {
+                current
+            }
+            newList + address
+        }
+    }
+
+    fun updateAddress(updated: DeliveryAddress) {
+        _addresses.update { current ->
+            val newList = if (updated.isDefault) {
+                current.map { if (it.id == updated.id) updated else it.copy(isDefault = false) }
+            } else {
+                current.map { if (it.id == updated.id) updated else it }
+            }
+            newList
+        }
+    }
+
+    fun deleteAddress(id: String) {
+        _addresses.update { current ->
+            val filtered = current.filter { it.id != id }
+            if (filtered.none { it.isDefault } && filtered.isNotEmpty()) {
+                filtered.mapIndexed { index, addr -> if (index == 0) addr.copy(isDefault = true) else addr }
+            } else {
+                filtered
+            }
+        }
+    }
+
+    fun setDefaultAddress(id: String) {
+        _addresses.update { current ->
+            current.map { it.copy(isDefault = it.id == id) }
         }
     }
 
