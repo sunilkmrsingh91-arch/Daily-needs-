@@ -1,0 +1,399 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.example.ui.theme.DailyGreenDark
+import com.example.ui.theme.DailyGreenLight
+import com.example.ui.theme.DailyGreenPrimary
+import com.example.viewmodel.DailyNeedsViewModel
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CheckoutScreen(
+    viewModel: DailyNeedsViewModel,
+    onBack: () -> Unit,
+    onNavigateToProfile: () -> Unit
+) {
+    val cartItems by viewModel.cartItems.collectAsState()
+    val addresses by viewModel.addresses.collectAsState()
+    val subtotal = viewModel.cartSubtotal
+
+    var fulfilmentOption by remember { mutableStateOf("delivery") } // "delivery" or "pickup"
+    var selectedAddressId by remember { 
+        mutableStateOf(addresses.find { it.isDefault }?.id ?: addresses.firstOrNull()?.id ?: "") 
+    }
+    var showSuccessDialog by remember { mutableStateOf(false) }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Checkout & Order Summary", color = Color.White) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = DailyGreenPrimary)
+            )
+        },
+        bottomBar = {
+            Surface(
+                tonalElevation = 8.dp,
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(text = "Total Payable", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                        Text(
+                            text = "₹${subtotal.toInt()}",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = DailyGreenDark
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            if (cartItems.isEmpty()) {
+                                validationError = "Your cart is empty."
+                                return@Button
+                            }
+                            if (fulfilmentOption == "delivery" && selectedAddressId.isBlank()) {
+                                validationError = "Please select a delivery address for Home Delivery."
+                                return@Button
+                            }
+                            validationError = null
+                            showSuccessDialog = true
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = DailyGreenPrimary),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        Text(text = "Continue to Place Order", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    }
+                }
+            }
+        }
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .background(MaterialTheme.colorScheme.background),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Validation Error Banner
+            if (validationError != null) {
+                item {
+                    Surface(
+                        color = Color(0xFFFEE2E2),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = validationError ?: "",
+                            color = Color(0xFFB91C1C),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+            }
+
+            // 1. Fulfilment Option
+            item {
+                Card(
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "डिलिवरी का तरीका (Fulfilment Option)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { fulfilmentOption = "delivery" },
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = if (fulfilmentOption == "delivery") DailyGreenLight else Color.Transparent
+                                ),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(text = "🏠 Home Delivery", color = if (fulfilmentOption == "delivery") DailyGreenDark else Color.DarkGray, fontWeight = FontWeight.Bold)
+                            }
+
+                            OutlinedButton(
+                                onClick = { fulfilmentOption = "pickup" },
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = if (fulfilmentOption == "pickup") DailyGreenLight else Color.Transparent
+                                ),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(text = "🏪 Store Pickup", color = if (fulfilmentOption == "pickup") DailyGreenDark else Color.DarkGray, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Delivery Address Section (if Home Delivery)
+            if (fulfilmentOption == "delivery") {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "डिलिवरी पता (Delivery Address)",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                TextButton(onClick = onNavigateToProfile) {
+                                    Text(text = "Manage in Profile", color = DailyGreenPrimary, fontSize = 12.sp)
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            if (addresses.isEmpty()) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(text = "No saved delivery address found.", color = Color.Gray, fontSize = 13.sp)
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Button(
+                                        onClick = onNavigateToProfile,
+                                        colors = ButtonDefaults.buttonColors(containerColor = DailyGreenPrimary),
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text(text = "Add Address in Profile")
+                                    }
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    addresses.forEach { addr ->
+                                        val isSelected = selectedAddressId == addr.id
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (isSelected) DailyGreenLight else MaterialTheme.colorScheme.background,
+                                            border = BorderStroke(1.dp, if (isSelected) DailyGreenPrimary else Color.LightGray),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { selectedAddressId = addr.id }
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                RadioButton(
+                                                    selected = isSelected,
+                                                    onClick = { selectedAddressId = addr.id },
+                                                    colors = RadioButtonDefaults.colors(selectedColor = DailyGreenPrimary)
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Row {
+                                                        Text(
+                                                            text = "${addr.houseNumber}, ${addr.street}",
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontSize = 14.sp
+                                                        )
+                                                        if (addr.isDefault) {
+                                                            Spacer(modifier = Modifier.width(6.dp))
+                                                            Text(text = "(Default)", color = DailyGreenDark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                        }
+                                                    }
+                                                    Text(
+                                                        text = "${addr.villageOrTown}, ${addr.district}, ${addr.state} - ${addr.pincode}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = Color.Gray
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Order Items Summary
+            item {
+                Card(
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "ऑर्डर सारांश (${cartItems.sumOf { it.quantity }} Items)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        cartItems.forEach { cartItem ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(DailyGreenLight),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (cartItem.product.imageUrl.isNotBlank()) {
+                                            AsyncImage(
+                                                model = cartItem.product.imageUrl,
+                                                contentDescription = cartItem.product.name,
+                                                modifier = Modifier.fillMaxSize(),
+                                                contentScale = ContentScale.Crop
+                                            )
+                                        } else {
+                                            Text(text = "🛍️", fontSize = 20.sp)
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column {
+                                        Text(
+                                            text = cartItem.product.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = "Qty: ${cartItem.quantity} x ₹${cartItem.product.price.toInt()}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color.Gray
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "₹${(cartItem.product.price * cartItem.quantity).toInt()}",
+                                    fontWeight = FontWeight.Bold,
+                                    color = DailyGreenDark
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. Bill Details
+            item {
+                Card(
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "बिल विवरण (Bill Details)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(text = "Item Subtotal", color = Color.Gray)
+                            Text(text = "₹${subtotal.toInt()}", fontWeight = FontWeight.SemiBold)
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(text = "Delivery Fee", color = Color.Gray)
+                            Text(text = "FREE", color = DailyGreenDark, fontWeight = FontWeight.Bold)
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(text = "Grand Total", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text(text = "₹${subtotal.toInt()}", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = DailyGreenDark)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Success Validation Review Dialog
+    if (showSuccessDialog) {
+        AlertDialog(
+            onDismissRequest = { showSuccessDialog = false },
+            icon = { Icon(Icons.Default.CheckCircle, contentDescription = null, tint = DailyGreenPrimary, modifier = Modifier.size(48.dp)) },
+            title = { Text(text = "Order Review Successful!") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(text = "Your checkout details and delivery address have been validated successfully.")
+                    Text(text = "Fulfilment: ${if (fulfilmentOption == "delivery") "Home Delivery" else "Store Pickup"}")
+                    Text(text = "Total Payable: ₹${subtotal.toInt()}")
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(text = "Note: Order placement submission will be implemented in the next step.", color = Color.Gray, fontSize = 12.sp)
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showSuccessDialog = false },
+                    colors = ButtonDefaults.buttonColors(containerColor = DailyGreenPrimary)
+                ) {
+                    Text("OK")
+                }
+            }
+        )
+    }
+}

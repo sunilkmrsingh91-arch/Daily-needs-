@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.model.CartItem
 import com.example.ui.theme.DailyGreenDark
 import com.example.ui.theme.DailyGreenLight
@@ -22,7 +23,11 @@ import com.example.ui.theme.DailyGreenPrimary
 import com.example.viewmodel.DailyNeedsViewModel
 
 @Composable
-fun CartScreen(viewModel: DailyNeedsViewModel, onNavigateHome: () -> Unit) {
+fun CartScreen(
+    viewModel: DailyNeedsViewModel,
+    onNavigateHome: () -> Unit,
+    onNavigateToCheckout: () -> Unit
+) {
     val cartItems by viewModel.cartItems.collectAsState()
     val subtotal = viewModel.cartSubtotal
 
@@ -97,7 +102,7 @@ fun CartScreen(viewModel: DailyNeedsViewModel, onNavigateHome: () -> Unit) {
                 }
             }
 
-            // Bill Summary & Checkout Notice
+            // Bill Summary & Checkout Button
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -113,7 +118,7 @@ fun CartScreen(viewModel: DailyNeedsViewModel, onNavigateHome: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(text = "Item Total", color = Color.Gray)
+                        Text(text = "Item Subtotal", color = Color.Gray)
                         Text(text = "₹${subtotal.toInt()}", fontWeight = FontWeight.SemiBold)
                     }
                     Spacer(modifier = Modifier.height(6.dp))
@@ -135,18 +140,19 @@ fun CartScreen(viewModel: DailyNeedsViewModel, onNavigateHome: () -> Unit) {
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    Surface(
-                        color = DailyGreenLight,
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.fillMaxWidth()
+                    Button(
+                        onClick = {
+                            if (cartItems.isNotEmpty()) {
+                                onNavigateToCheckout()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = DailyGreenPrimary),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
                     ) {
-                        Text(
-                            text = "Note: Checkout and payment are disabled in this first version per project guidelines.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = DailyGreenDark,
-                            modifier = Modifier.padding(10.dp),
-                            textAlign = TextAlign.Center
-                        )
+                        Text(text = "Proceed to Checkout", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     }
                 }
             }
@@ -185,7 +191,7 @@ fun CartItemCard(
                     contentAlignment = Alignment.Center
                 ) {
                     if (cartItem.product.imageUrl.isNotBlank()) {
-                        coil.compose.AsyncImage(
+                        AsyncImage(
                             model = cartItem.product.imageUrl,
                             contentDescription = cartItem.product.name,
                             modifier = Modifier.fillMaxSize(),

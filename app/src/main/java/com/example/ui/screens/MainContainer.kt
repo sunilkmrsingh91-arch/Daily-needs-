@@ -16,11 +16,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.ui.theme.DailyGreenPrimary
 import com.example.viewmodel.DailyNeedsViewModel
 
-sealed class Screen(val route: String, val title: String, val icon: ImageVector) {
+sealed class Screen(val route: String, val title: String, val icon: ImageVector?) {
     object Home : Screen("home", "Home", Icons.Default.Home)
     object Categories : Screen("categories", "Categories", Icons.Default.List)
     object Cart : Screen("cart", "Cart", Icons.Default.ShoppingCart)
     object Profile : Screen("profile", "Profile", Icons.Default.Person)
+    object Checkout : Screen("checkout", "Checkout", null)
 }
 
 @Composable
@@ -31,36 +32,38 @@ fun MainContainer(viewModel: DailyNeedsViewModel) {
 
     Scaffold(
         bottomBar = {
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = DailyGreenPrimary
-            ) {
-                val items = listOf(Screen.Home, Screen.Categories, Screen.Cart, Screen.Profile)
-                items.forEach { screen ->
-                    val selected = currentScreen == screen
-                    NavigationBarItem(
-                        icon = {
-                            if (screen == Screen.Cart && cartTotalCount > 0) {
-                                BadgedBox(
-                                    badge = { Badge { Text("$cartTotalCount") } }
-                                ) {
-                                    Icon(screen.icon, contentDescription = screen.title)
+            if (currentScreen != Screen.Checkout) {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = DailyGreenPrimary
+                ) {
+                    val items = listOf(Screen.Home, Screen.Categories, Screen.Cart, Screen.Profile)
+                    items.forEach { screen ->
+                        val selected = currentScreen == screen
+                        NavigationBarItem(
+                            icon = {
+                                if (screen == Screen.Cart && cartTotalCount > 0) {
+                                    BadgedBox(
+                                        badge = { Badge { Text("$cartTotalCount") } }
+                                    ) {
+                                        Icon(screen.icon!!, contentDescription = screen.title)
+                                    }
+                                } else {
+                                    Icon(screen.icon!!, contentDescription = screen.title)
                                 }
-                            } else {
-                                Icon(screen.icon, contentDescription = screen.title)
-                            }
-                        },
-                        label = { Text(screen.title) },
-                        selected = selected,
-                        onClick = { currentScreen = screen },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = DailyGreenPrimary,
-                            selectedTextColor = DailyGreenPrimary,
-                            unselectedIconColor = Color.Gray,
-                            unselectedTextColor = Color.Gray,
-                            indicatorColor = DailyGreenPrimary.copy(alpha = 0.15f)
+                            },
+                            label = { Text(screen.title) },
+                            selected = selected,
+                            onClick = { currentScreen = screen },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = DailyGreenPrimary,
+                                selectedTextColor = DailyGreenPrimary,
+                                unselectedIconColor = Color.Gray,
+                                unselectedTextColor = Color.Gray,
+                                indicatorColor = DailyGreenPrimary.copy(alpha = 0.15f)
+                            )
                         )
-                    )
+                    }
                 }
             }
         }
@@ -78,7 +81,13 @@ fun MainContainer(viewModel: DailyNeedsViewModel) {
                 )
                 Screen.Cart -> CartScreen(
                     viewModel = viewModel,
-                    onNavigateHome = { currentScreen = Screen.Home }
+                    onNavigateHome = { currentScreen = Screen.Home },
+                    onNavigateToCheckout = { currentScreen = Screen.Checkout }
+                )
+                Screen.Checkout -> CheckoutScreen(
+                    viewModel = viewModel,
+                    onBack = { currentScreen = Screen.Cart },
+                    onNavigateToProfile = { currentScreen = Screen.Profile }
                 )
                 Screen.Profile -> ProfileScreen(viewModel = viewModel)
             }
