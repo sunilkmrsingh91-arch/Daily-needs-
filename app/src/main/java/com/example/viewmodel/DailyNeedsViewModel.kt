@@ -10,11 +10,17 @@ import com.example.model.Product
 import com.example.model.Category
 import com.example.model.CustomerProfile
 import com.example.model.DeliveryAddress
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
 class DailyNeedsViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = FirestoreRepository(application)
+    private val auth = FirebaseAuth.getInstance()
+
+    private val _currentUser = MutableStateFlow<FirebaseUser?>(auth.currentUser)
+    val currentUser: StateFlow<FirebaseUser?> = _currentUser.asStateFlow()
 
     private val _categories = MutableStateFlow<List<Category>>(emptyList())
     val categories: StateFlow<List<Category>> = _categories.asStateFlow()
@@ -37,16 +43,19 @@ class DailyNeedsViewModel(application: Application) : AndroidViewModel(applicati
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
-    // Customer Profile state (empty defaults per instructions)
+    // Customer Profile state
     private val _customerProfile = MutableStateFlow(CustomerProfile())
     val customerProfile: StateFlow<CustomerProfile> = _customerProfile.asStateFlow()
 
-    // Saved Delivery Addresses state (empty list by default)
+    // Saved Delivery Addresses state
     private val _addresses = MutableStateFlow<List<DeliveryAddress>>(emptyList())
     val addresses: StateFlow<List<DeliveryAddress>> = _addresses.asStateFlow()
 
     init {
         loadData()
+        auth.currentUser?.let { user ->
+            loadUserData(user.uid, user.phoneNumber)
+        }
     }
 
     fun loadData() {
@@ -100,8 +109,40 @@ class DailyNeedsViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun loadUserData(uid: String, phone: String?) {
+        viewModelScope.launch {
+            val profile = repository.getCustomerProfile(uid)
+            if (profile != null) {
+                _customerProfile.value = profile
+            } else if (!phone.isNullOrBlank()) {
+                val cleanPhone = phone.removePrefix("+91").trim()
+                _customerProfile.update { it.copy(mobile = cleanPhone) }
+            }
+            val loadedAddresses = repository.getAddresses(uid)
+            _addresses.value = loadedAddresses
+        }
+    }
+
+    fun onUserAuthenticated(user: FirebaseUser) {
+        _currentUser.value = user
+        loadUserData(user.uid, user.phoneNumber)
+    }
+
+    fun signOut() {
+        auth.signOut()
+        _currentUser.value = null
+        _customerProfile.value = CustomerProfile()
+        _addresses.value = emptyList()
+    }
+
     fun updateProfile(name: String, mobile: String, email: String) {
         _customerProfile.update { it.copy(fullName = name, mobile = mobile, email = email) }
+        val user = auth.currentUser
+        if (user != null) {
+            viewModelScope.launch {
+                repository.saveCustomerProfile(user.uid, _customerProfile.value)
+            }
+        }
     }
 
     fun addAddress(address: DeliveryAddress) {
@@ -112,6 +153,12 @@ class DailyNeedsViewModel(application: Application) : AndroidViewModel(applicati
                 current
             }
             newList + address.copy(isDefault = address.isDefault || current.isEmpty())
+        }
+        val user = auth.currentUser
+        if (user != null) {
+            viewModelScope.launch {
+                repository.saveAddress(user.uid, address)
+            }
         }
     }
 
@@ -124,6 +171,12 @@ class DailyNeedsViewModel(application: Application) : AndroidViewModel(applicati
             }
             newList
         }
+        val user = auth.currentUser
+        if (user != null) {
+            viewModelScope.launch {
+                repository.saveAddress(user.uid, updated)
+            }
+        }
     }
 
     fun deleteAddress(id: String) {
@@ -135,11 +188,25 @@ class DailyNeedsViewModel(application: Application) : AndroidViewModel(applicati
                 filtered
             }
         }
+        val user = auth.currentUser
+        if (user != null) {
+            viewModelScope.launch {
+                repository.deleteAddress(user.uid, id)
+            }
+        }
     }
 
     fun setDefaultAddress(id: String) {
         _addresses.update { current ->
             current.map { it.copy(isDefault = it.id == id) }
+        }
+        val user = auth.currentUser
+        if (user != null) {
+            viewModelScope.launch {
+                _addresses.value.forEach { addr ->
+                    repository.saveAddress(user.uid, addr)
+                }
+            }
         }
     }
 
@@ -197,6 +264,11 @@ class DailyNeedsViewModel(application: Application) : AndroidViewModel(applicati
         fulfillmentType: String,
         selectedAddressId: String
     ): Result<String> {
+        val user = auth.currentUser
+        if (user == null) {
+            return Result.failure(Exception("Customer must be authenticated to place an order. Please login."))
+        }
+
         val cart = _cartItems.value
         if (cart.isEmpty()) return Result.failure(Exception("Cart is empty"))
 
@@ -218,12 +290,12 @@ class DailyNeedsViewModel(application: Application) : AndroidViewModel(applicati
         }
 
         val result = repository.placeOrder(
+            uid = user.uid,
             customerName = customerName,
             customerMobile = customerMobile,
             fulfillmentType = if (fulfillmentType == "delivery") "DELIVERY" else "PICKUP",
             deliveryAddress = firestoreAddress,
-            items = cart,
-            subtotal = cartSubtotal
+            items = cart
         )
 
         if (result.isSuccess) {

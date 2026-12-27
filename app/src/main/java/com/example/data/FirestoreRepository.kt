@@ -2,6 +2,8 @@ package com.example.data
 
 import android.content.Context
 import com.example.model.CartItem
+import com.example.model.CustomerProfile
+import com.example.model.DeliveryAddress
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.channels.awaitClose
@@ -120,18 +122,140 @@ class FirestoreRepository(context: Context) {
         awaitClose { listener.remove() }
     }
 
+    suspend fun getCustomerProfile(uid: String): CustomerProfile? {
+        return try {
+            val doc = db.collection("customers").document(uid).get().await()
+            if (doc.exists()) {
+                val data = doc.data
+                CustomerProfile(
+                    fullName = data?.get("fullName") as? String ?: "",
+                    mobile = data?.get("mobile") as? String ?: "",
+                    email = data?.get("email") as? String ?: ""
+                )
+            } else null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    suspend fun saveCustomerProfile(uid: String, profile: CustomerProfile) {
+        try {
+            val map = hashMapOf(
+                "fullName" to profile.fullName,
+                "mobile" to profile.mobile,
+                "email" to profile.email,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            db.collection("customers").document(uid).set(map, com.google.firebase.firestore.SetOptions.merge()).await()
+        } catch (_: Exception) {}
+    }
+
+    suspend fun getAddresses(uid: String): List<DeliveryAddress> {
+        return try {
+            val snapshot = db.collection("customers").document(uid).collection("addresses").get().await()
+            snapshot.documents.mapNotNull { doc ->
+                val data = doc.data ?: return@mapNotNull null
+                DeliveryAddress(
+                    id = doc.id,
+                    houseNumber = data["houseNumber"] as? String ?: "",
+                    street = data["street"] as? String ?: "",
+                    villageOrTown = data["villageOrTown"] as? String ?: "",
+                    district = data["district"] as? String ?: "",
+                    state = data["state"] as? String ?: "",
+                    pincode = data["pincode"] as? String ?: "",
+                    landmark = data["landmark"] as? String ?: "",
+                    isDefault = data["isDefault"] as? Boolean ?: false
+                )
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun saveAddress(uid: String, address: DeliveryAddress) {
+        try {
+            val map = hashMapOf(
+                "houseNumber" to address.houseNumber,
+                "street" to address.street,
+                "villageOrTown" to address.villageOrTown,
+                "district" to address.district,
+                "state" to address.state,
+                "pincode" to address.pincode,
+                "landmark" to address.landmark,
+                "isDefault" to address.isDefault,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            db.collection("customers").document(uid).collection("addresses").document(address.id).set(map).await()
+        } catch (_: Exception) {}
+    }
+
+    suspend fun deleteAddress(uid: String, addressId: String) {
+        try {
+            db.collection("customers").document(uid).collection("addresses").document(addressId).delete().await()
+        } catch (_: Exception) {}
+    }
+
     suspend fun placeOrder(
+        uid: String,
         customerName: String,
         customerMobile: String,
         fulfillmentType: String,
         deliveryAddress: FirestoreAddress?,
-        items: List<CartItem>,
-        subtotal: Double
+        items: List<CartItem>
     ): Result<String> {
+        var recalculatedSubtotal = 0.0
+        val verifiedItems = mutableListOf<HashMap<String, Any?>>()
+
+        for (cartItem in items) {
+            val productDocRef = db.collection("products").document(cartItem.product.id)
+            val productDoc = try { productDocRef.get().await() } catch (e: Exception) { null }
+
+            if (productDoc == null || !productDoc.exists()) {
+                return Result.failure(Exception("Product ${cartItem.product.name} no longer exists."))
+            }
+
+            val data = productDoc.data ?: emptyMap()
+            val isActive = when (val active = data["isActive"] ?: data["active"]) {
+                is Boolean -> active
+                is String -> active.lowercase() == "true" || active.lowercase() == "active"
+                else -> true
+            }
+            val stockVal = data["stock"] ?: data["inStock"] ?: data["available"] ?: data["quantity"]
+            val inStock = when (stockVal) {
+                is Boolean -> stockVal
+                is Number -> stockVal.toInt() > 0
+                is String -> stockVal.lowercase() != "false" && stockVal.lowercase() != "out of stock"
+                else -> true
+            }
+
+            if (!isActive || !inStock) {
+                return Result.failure(Exception("Product ${cartItem.product.name} is currently out of stock or inactive."))
+            }
+
+            val serverPrice = (data["price"] as? Number)?.toDouble()
+                ?: (data["sellingPrice"] as? Number)?.toDouble()
+                ?: (data["mrp"] as? Number)?.toDouble()
+                ?: cartItem.product.price
+
+            val lineTotal = serverPrice * cartItem.quantity
+            recalculatedSubtotal += lineTotal
+
+            verifiedItems.add(
+                hashMapOf(
+                    "productId" to cartItem.product.id,
+                    "productName" to cartItem.product.name,
+                    "imageUrl" to cartItem.product.imageUrl,
+                    "unitPrice" to serverPrice,
+                    "quantity" to cartItem.quantity,
+                    "lineTotal" to lineTotal
+                )
+            )
+        }
+
         val orderId = "ORD-" + System.currentTimeMillis() + "-" + (1000..9999).random()
         val orderMap = hashMapOf<String, Any?>(
             "orderId" to orderId,
-            "customerId" to "guest_customer",
+            "customerId" to uid,
             "customerName" to customerName,
             "customerMobile" to customerMobile,
             "fulfillmentType" to fulfillmentType,
@@ -148,20 +272,11 @@ class FirestoreRepository(context: Context) {
             } else {
                 null as Any?
             },
-            "items" to items.map { cartItem ->
-                hashMapOf(
-                    "productId" to cartItem.product.id,
-                    "productName" to cartItem.product.name,
-                    "imageUrl" to cartItem.product.imageUrl,
-                    "unitPrice" to cartItem.product.price,
-                    "quantity" to cartItem.quantity,
-                    "lineTotal" to (cartItem.product.price * cartItem.quantity)
-                )
-            },
+            "items" to verifiedItems,
             "itemCount" to items.sumOf { it.quantity },
-            "subtotal" to subtotal,
+            "subtotal" to recalculatedSubtotal,
             "deliveryFee" to 0.0,
-            "grandTotal" to subtotal,
+            "grandTotal" to recalculatedSubtotal,
             "paymentMethod" to "COD",
             "paymentStatus" to "PENDING",
             "orderStatus" to "PLACED",
