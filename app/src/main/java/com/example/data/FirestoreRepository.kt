@@ -1,10 +1,13 @@
 package com.example.data
 
 import android.content.Context
+import com.example.model.CartItem
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.tasks.await
 
 data class FirestoreProduct(
     val id: String = "",
@@ -24,8 +27,17 @@ data class FirestoreCategory(
     val imageUrl: String = ""
 )
 
+data class FirestoreAddress(
+    val houseNumber: String = "",
+    val street: String = "",
+    val villageOrTown: String = "",
+    val district: String = "",
+    val state: String = "",
+    val pincode: String = "",
+    val landmark: String = ""
+)
+
 class FirestoreRepository(context: Context) {
-    // Use FirebaseFirestore.getInstance() for the existing (default) database without custom database ID dependency
     private val db = FirebaseFirestore.getInstance()
 
     fun getProductsFlow(): Flow<Result<List<FirestoreProduct>>> = callbackFlow {
@@ -106,5 +118,62 @@ class FirestoreRepository(context: Context) {
                 }
             }
         awaitClose { listener.remove() }
+    }
+
+    suspend fun placeOrder(
+        customerName: String,
+        customerMobile: String,
+        fulfillmentType: String,
+        deliveryAddress: FirestoreAddress?,
+        items: List<CartItem>,
+        subtotal: Double
+    ): Result<String> {
+        val orderId = "ORD-" + System.currentTimeMillis() + "-" + (1000..9999).random()
+        val orderMap = hashMapOf<String, Any?>(
+            "orderId" to orderId,
+            "customerId" to "guest_customer",
+            "customerName" to customerName,
+            "customerMobile" to customerMobile,
+            "fulfillmentType" to fulfillmentType,
+            "deliveryAddress" to if (fulfillmentType == "DELIVERY" && deliveryAddress != null) {
+                hashMapOf(
+                    "houseNumber" to deliveryAddress.houseNumber,
+                    "street" to deliveryAddress.street,
+                    "villageOrTown" to deliveryAddress.villageOrTown,
+                    "district" to deliveryAddress.district,
+                    "state" to deliveryAddress.state,
+                    "pincode" to deliveryAddress.pincode,
+                    "landmark" to deliveryAddress.landmark
+                )
+            } else {
+                null as Any?
+            },
+            "items" to items.map { cartItem ->
+                hashMapOf(
+                    "productId" to cartItem.product.id,
+                    "productName" to cartItem.product.name,
+                    "imageUrl" to cartItem.product.imageUrl,
+                    "unitPrice" to cartItem.product.price,
+                    "quantity" to cartItem.quantity,
+                    "lineTotal" to (cartItem.product.price * cartItem.quantity)
+                )
+            },
+            "itemCount" to items.sumOf { it.quantity },
+            "subtotal" to subtotal,
+            "deliveryFee" to 0.0,
+            "grandTotal" to subtotal,
+            "paymentMethod" to "COD",
+            "paymentStatus" to "PENDING",
+            "orderStatus" to "PLACED",
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+
+        return try {
+            db.collection("orders").document(orderId).set(orderMap).await()
+            Result.success(orderId)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 }

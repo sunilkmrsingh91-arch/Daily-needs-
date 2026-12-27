@@ -26,9 +26,9 @@ data class CartItem(
 )
 
 data class CustomerProfile(
-    val fullName: String = "Rajesh Kumar",
-    val mobile: String = "9876543210",
-    val email: String = "rajesh.kumar@example.com"
+    val fullName: String = "",
+    val mobile: String = "",
+    val email: String = ""
 )
 
 data class DeliveryAddress(

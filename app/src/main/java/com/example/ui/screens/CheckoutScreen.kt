@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
@@ -17,6 +18,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -24,6 +27,7 @@ import com.example.ui.theme.DailyGreenDark
 import com.example.ui.theme.DailyGreenLight
 import com.example.ui.theme.DailyGreenPrimary
 import com.example.viewmodel.DailyNeedsViewModel
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -34,19 +38,98 @@ fun CheckoutScreen(
 ) {
     val cartItems by viewModel.cartItems.collectAsState()
     val addresses by viewModel.addresses.collectAsState()
+    val profile by viewModel.customerProfile.collectAsState()
     val subtotal = viewModel.cartSubtotal
 
     var fulfilmentOption by remember { mutableStateOf("delivery") } // "delivery" or "pickup"
     var selectedAddressId by remember { 
         mutableStateOf(addresses.find { it.isDefault }?.id ?: addresses.firstOrNull()?.id ?: "") 
     }
-    var showSuccessDialog by remember { mutableStateOf(false) }
+
+    var customerName by remember { mutableStateOf(profile.fullName) }
+    var customerMobile by remember { mutableStateOf(profile.mobile) }
+
+    var isSubmitting by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
+    var placedOrderId by remember { mutableStateOf<String?>(null) }
+
+    val scope = rememberCoroutineScope()
+
+    if (placedOrderId != null) {
+        // Order Success Screen
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text("Order Placed Successfully", color = Color.White) },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = DailyGreenPrimary)
+                )
+            }
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .background(MaterialTheme.colorScheme.background),
+                contentAlignment = Alignment.Center
+            ) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = "Success",
+                            tint = DailyGreenPrimary,
+                            modifier = Modifier.size(64.dp)
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "Order Successfully Placed!",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = DailyGreenDark
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Order ID: ${placedOrderId}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.DarkGray
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Payment Method: Cash on Delivery (COD)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.Gray
+                        )
+                        Spacer(modifier = Modifier.height(24.dp))
+                        Button(
+                            onClick = onBack,
+                            colors = ButtonDefaults.buttonColors(containerColor = DailyGreenPrimary),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                        ) {
+                            Text(text = "Back to Home", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Checkout & Order Summary", color = Color.White) },
+                title = { Text("Checkout & Place Order", color = Color.White) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
@@ -82,18 +165,52 @@ fun CheckoutScreen(
                                 validationError = "Your cart is empty."
                                 return@Button
                             }
-                            if (fulfilmentOption == "delivery" && selectedAddressId.isBlank()) {
-                                validationError = "Please select a delivery address for Home Delivery."
+                            if (customerName.isBlank()) {
+                                validationError = "Please enter customer name."
                                 return@Button
                             }
+                            if (!Regex("^\\d{10}$").matches(customerMobile)) {
+                                validationError = "Please enter a valid 10-digit mobile number."
+                                return@Button
+                            }
+                            if (fulfilmentOption == "delivery") {
+                                if (selectedAddressId.isBlank() || addresses.none { it.id == selectedAddressId }) {
+                                    validationError = "Please select a valid saved delivery address."
+                                    return@Button
+                                }
+                            }
+
                             validationError = null
-                            showSuccessDialog = true
+                            isSubmitting = true
+
+                            scope.launch {
+                                val result = viewModel.placeOrder(
+                                    customerName = customerName,
+                                    customerMobile = customerMobile,
+                                    fulfillmentType = fulfilmentOption,
+                                    selectedAddressId = selectedAddressId
+                                )
+                                isSubmitting = false
+                                result.fold(
+                                    onSuccess = { orderId ->
+                                        placedOrderId = orderId
+                                    },
+                                    onFailure = { err ->
+                                        validationError = "Failed to place order: ${err.localizedMessage}"
+                                    }
+                                )
+                            }
                         },
+                        enabled = !isSubmitting,
                         colors = ButtonDefaults.buttonColors(containerColor = DailyGreenPrimary),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.height(48.dp)
                     ) {
-                        Text(text = "Continue to Place Order", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        if (isSubmitting) {
+                            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                        } else {
+                            Text(text = "Place Order (COD)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        }
                     }
                 }
             }
@@ -120,6 +237,37 @@ fun CheckoutScreen(
                             color = Color(0xFFB91C1C),
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+            }
+
+            // 0. Customer Details
+            item {
+                Card(
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = "ग्राहक विवरण (Customer Details)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        OutlinedTextField(
+                            value = customerName,
+                            onValueChange = { customerName = it },
+                            label = { Text("पूरा नाम (Full Name)*") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = customerMobile,
+                            onValueChange = { customerMobile = it },
+                            label = { Text("मोबाइल नंबर (10 अंक)*") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }
@@ -182,7 +330,7 @@ fun CheckoutScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "डिलिवरी पता (Delivery Address)",
+                                    text = "डिलिवरी पता (Delivery Address)*",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -198,7 +346,7 @@ fun CheckoutScreen(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    Text(text = "No saved delivery address found.", color = Color.Gray, fontSize = 13.sp)
+                                    Text(text = "No saved delivery address found. Please add one in Profile.", color = Color.Gray, fontSize = 13.sp, textAlign = TextAlign.Center)
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Button(
                                         onClick = onNavigateToProfile,
@@ -369,31 +517,5 @@ fun CheckoutScreen(
                 }
             }
         }
-    }
-
-    // Success Validation Review Dialog
-    if (showSuccessDialog) {
-        AlertDialog(
-            onDismissRequest = { showSuccessDialog = false },
-            icon = { Icon(Icons.Default.CheckCircle, contentDescription = null, tint = DailyGreenPrimary, modifier = Modifier.size(48.dp)) },
-            title = { Text(text = "Order Review Successful!") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(text = "Your checkout details and delivery address have been validated successfully.")
-                    Text(text = "Fulfilment: ${if (fulfilmentOption == "delivery") "Home Delivery" else "Store Pickup"}")
-                    Text(text = "Total Payable: ₹${subtotal.toInt()}")
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(text = "Note: Order placement submission will be implemented in the next step.", color = Color.Gray, fontSize = 12.sp)
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = { showSuccessDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = DailyGreenPrimary)
-                ) {
-                    Text("OK")
-                }
-            }
-        )
     }
 }

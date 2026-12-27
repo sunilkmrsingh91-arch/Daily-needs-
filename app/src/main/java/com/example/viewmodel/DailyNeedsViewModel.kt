@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.FirestoreRepository
+import com.example.data.FirestoreAddress
 import com.example.model.CartItem
 import com.example.model.Product
 import com.example.model.Category
@@ -36,26 +37,12 @@ class DailyNeedsViewModel(application: Application) : AndroidViewModel(applicati
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
-    // Customer Profile state
+    // Customer Profile state (empty defaults per instructions)
     private val _customerProfile = MutableStateFlow(CustomerProfile())
     val customerProfile: StateFlow<CustomerProfile> = _customerProfile.asStateFlow()
 
-    // Saved Delivery Addresses state
-    private val _addresses = MutableStateFlow(
-        listOf(
-            DeliveryAddress(
-                id = "addr_1",
-                houseNumber = "H.No. 45",
-                street = "Main Market Road",
-                villageOrTown = "Civil Lines",
-                district = "New Delhi",
-                state = "Delhi",
-                pincode = "110001",
-                landmark = "Near City Mall",
-                isDefault = true
-            )
-        )
-    )
+    // Saved Delivery Addresses state (empty list by default)
+    private val _addresses = MutableStateFlow<List<DeliveryAddress>>(emptyList())
     val addresses: StateFlow<List<DeliveryAddress>> = _addresses.asStateFlow()
 
     init {
@@ -119,12 +106,12 @@ class DailyNeedsViewModel(application: Application) : AndroidViewModel(applicati
 
     fun addAddress(address: DeliveryAddress) {
         _addresses.update { current ->
-            val newList = if (address.isDefault) {
+            val newList = if (address.isDefault || current.isEmpty()) {
                 current.map { it.copy(isDefault = false) }
             } else {
                 current
             }
-            newList + address
+            newList + address.copy(isDefault = address.isDefault || current.isEmpty())
         }
     }
 
@@ -190,6 +177,10 @@ class DailyNeedsViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun clearCart() {
+        _cartItems.value = emptyList()
+    }
+
     fun getCartItemQuantity(productId: String): Int {
         return _cartItems.value.find { item -> item.product.id == productId }?.quantity ?: 0
     }
@@ -199,4 +190,45 @@ class DailyNeedsViewModel(application: Application) : AndroidViewModel(applicati
 
     val cartSubtotal: Double
         get() = _cartItems.value.sumOf { item -> item.product.price * item.quantity }
+
+    suspend fun placeOrder(
+        customerName: String,
+        customerMobile: String,
+        fulfillmentType: String,
+        selectedAddressId: String
+    ): Result<String> {
+        val cart = _cartItems.value
+        if (cart.isEmpty()) return Result.failure(Exception("Cart is empty"))
+
+        val address = _addresses.value.find { it.id == selectedAddressId }
+        if (fulfillmentType == "delivery" && address == null) {
+            return Result.failure(Exception("Please select a valid saved delivery address."))
+        }
+
+        val firestoreAddress = address?.let {
+            FirestoreAddress(
+                houseNumber = it.houseNumber,
+                street = it.street,
+                villageOrTown = it.villageOrTown,
+                district = it.district,
+                state = it.state,
+                pincode = it.pincode,
+                landmark = it.landmark
+            )
+        }
+
+        val result = repository.placeOrder(
+            customerName = customerName,
+            customerMobile = customerMobile,
+            fulfillmentType = if (fulfillmentType == "delivery") "DELIVERY" else "PICKUP",
+            deliveryAddress = firestoreAddress,
+            items = cart,
+            subtotal = cartSubtotal
+        )
+
+        if (result.isSuccess) {
+            clearCart()
+        }
+        return result
+    }
 }
