@@ -42,3 +42,28 @@ data class DeliveryAddress(
     val landmark: String = "",
     val isDefault: Boolean = false
 )
+
+data class OrderItemModel(
+    val productId: String = "",
+    val productName: String = "",
+    val imageUrl: String = "",
+    val unitPrice: Double = 0.0,
+    val quantity: Int = 1,
+    val lineTotal: Double = 0.0
+)
+
+data class OrderModel(
+    val orderId: String = "",
+    val customerId: String = "",
+    val customerName: String = "",
+    val customerMobile: String = "",
+    val fulfillmentType: String = "DELIVERY",
+    val items: List<OrderItemModel> = emptyList(),
+    val itemCount: Int = 0,
+    val subtotal: Double = 0.0,
+    val grandTotal: Double = 0.0,
+    val paymentMethod: String = "COD",
+    val paymentStatus: String = "PENDING",
+    val orderStatus: String = "PENDING",
+    val createdAt: Any? = null
+)

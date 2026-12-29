@@ -46,6 +46,12 @@ fun CheckoutScreen(
         mutableStateOf(addresses.find { it.isDefault }?.id ?: addresses.firstOrNull()?.id ?: "") 
     }
 
+    LaunchedEffect(addresses) {
+        if (selectedAddressId.isBlank() && addresses.isNotEmpty()) {
+            selectedAddressId = addresses.find { it.isDefault }?.id ?: addresses.first().id
+        }
+    }
+
     var customerName by remember { mutableStateOf(profile.fullName) }
     var customerMobile by remember { mutableStateOf(profile.mobile) }
 
@@ -221,7 +227,7 @@ fun CheckoutScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .background(MaterialTheme.colorScheme.background),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 100.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Validation Error Banner

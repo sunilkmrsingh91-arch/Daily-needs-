@@ -4,6 +4,8 @@ import android.content.Context
 import com.example.model.CartItem
 import com.example.model.CustomerProfile
 import com.example.model.DeliveryAddress
+import com.example.model.OrderItemModel
+import com.example.model.OrderModel
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.channels.awaitClose
@@ -117,6 +119,63 @@ class FirestoreRepository(context: Context) {
                         )
                     }
                     trySend(Result.success(categories))
+                }
+            }
+        awaitClose { listener.remove() }
+    }
+
+    fun getOrdersFlow(uid: String): Flow<Result<List<OrderModel>>> = callbackFlow {
+        val listener = db.collection("orders")
+            .whereEqualTo("customerId", uid)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    trySend(Result.failure(error))
+                    return@addSnapshotListener
+                }
+                if (snapshot != null) {
+                    val orders = snapshot.documents.mapNotNull { doc ->
+                        val data = doc.data ?: return@mapNotNull null
+                        val orderId = data["orderId"] as? String ?: doc.id
+                        val customerId = data["customerId"] as? String ?: ""
+                        val customerName = data["customerName"] as? String ?: ""
+                        val customerMobile = data["customerMobile"] as? String ?: ""
+                        val fulfillmentType = data["fulfillmentType"] as? String ?: data["orderType"] as? String ?: "DELIVERY"
+                        val subtotal = (data["subtotal"] as? Number)?.toDouble() ?: 0.0
+                        val grandTotal = (data["grandTotal"] as? Number)?.toDouble() ?: subtotal
+                        val paymentMethod = data["paymentMethod"] as? String ?: "COD"
+                        val paymentStatus = data["paymentStatus"] as? String ?: "PENDING"
+                        val orderStatus = data["orderStatus"] as? String ?: data["status"] as? String ?: "PENDING"
+                        val createdAt = data["createdAt"]
+
+                        val itemsList = (data["items"] as? List<*>)?.mapNotNull { itemMap ->
+                            val map = itemMap as? Map<*, *> ?: return@mapNotNull null
+                            OrderItemModel(
+                                productId = map["productId"] as? String ?: "",
+                                productName = map["productName"] as? String ?: "",
+                                imageUrl = map["imageUrl"] as? String ?: "",
+                                unitPrice = (map["unitPrice"] as? Number)?.toDouble() ?: 0.0,
+                                quantity = (map["quantity"] as? Number)?.toInt() ?: 1,
+                                lineTotal = (map["lineTotal"] as? Number)?.toDouble() ?: 0.0
+                            )
+                        } ?: emptyList()
+
+                        OrderModel(
+                            orderId = orderId,
+                            customerId = customerId,
+                            customerName = customerName,
+                            customerMobile = customerMobile,
+                            fulfillmentType = fulfillmentType,
+                            items = itemsList,
+                            itemCount = itemsList.sumOf { it.quantity },
+                            subtotal = subtotal,
+                            grandTotal = grandTotal,
+                            paymentMethod = paymentMethod,
+                            paymentStatus = paymentStatus,
+                            orderStatus = orderStatus,
+                            createdAt = createdAt
+                        )
+                    }
+                    trySend(Result.success(orders))
                 }
             }
         awaitClose { listener.remove() }
@@ -259,6 +318,7 @@ class FirestoreRepository(context: Context) {
             "customerName" to customerName,
             "customerMobile" to customerMobile,
             "fulfillmentType" to fulfillmentType,
+            "orderType" to fulfillmentType,
             "deliveryAddress" to if (fulfillmentType == "DELIVERY" && deliveryAddress != null) {
                 hashMapOf(
                     "houseNumber" to deliveryAddress.houseNumber,
@@ -279,7 +339,8 @@ class FirestoreRepository(context: Context) {
             "grandTotal" to recalculatedSubtotal,
             "paymentMethod" to "COD",
             "paymentStatus" to "PENDING",
-            "orderStatus" to "PLACED",
+            "orderStatus" to "PENDING",
+            "status" to "Pending",
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp()
         )

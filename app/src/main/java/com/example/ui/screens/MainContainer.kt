@@ -22,6 +22,7 @@ sealed class Screen(val route: String, val title: String, val icon: ImageVector?
     object Cart : Screen("cart", "Cart", Icons.Default.ShoppingCart)
     object Profile : Screen("profile", "Profile", Icons.Default.Person)
     object Checkout : Screen("checkout", "Checkout", null)
+    object Orders : Screen("orders", "Orders", null)
 }
 
 @Composable
@@ -32,7 +33,7 @@ fun MainContainer(viewModel: DailyNeedsViewModel) {
 
     Scaffold(
         bottomBar = {
-            if (currentScreen != Screen.Checkout) {
+            if (currentScreen != Screen.Checkout && currentScreen != Screen.Orders) {
                 NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surface,
                     contentColor = DailyGreenPrimary
@@ -89,7 +90,14 @@ fun MainContainer(viewModel: DailyNeedsViewModel) {
                     onBack = { currentScreen = Screen.Cart },
                     onNavigateToProfile = { currentScreen = Screen.Profile }
                 )
-                Screen.Profile -> ProfileScreen(viewModel = viewModel)
+                Screen.Profile -> ProfileScreen(
+                    viewModel = viewModel,
+                    onNavigateToOrders = { currentScreen = Screen.Orders }
+                )
+                Screen.Orders -> OrdersScreen(
+                    viewModel = viewModel,
+                    onBack = { currentScreen = Screen.Profile }
+                )
             }
         }
     }

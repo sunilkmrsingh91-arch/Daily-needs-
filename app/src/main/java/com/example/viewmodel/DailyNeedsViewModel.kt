@@ -10,6 +10,7 @@ import com.example.model.Product
 import com.example.model.Category
 import com.example.model.CustomerProfile
 import com.example.model.DeliveryAddress
+import com.example.model.OrderModel
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.flow.*
@@ -27,6 +28,9 @@ class DailyNeedsViewModel(application: Application) : AndroidViewModel(applicati
 
     private val _products = MutableStateFlow<List<Product>>(emptyList())
     val products: StateFlow<List<Product>> = _products.asStateFlow()
+
+    private val _orders = MutableStateFlow<List<OrderModel>>(emptyList())
+    val orders: StateFlow<List<OrderModel>> = _orders.asStateFlow()
 
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
@@ -53,8 +57,25 @@ class DailyNeedsViewModel(application: Application) : AndroidViewModel(applicati
 
     init {
         loadData()
-        auth.currentUser?.let { user ->
-            loadUserData(user.uid, user.phoneNumber)
+        ensureAuthentication()
+    }
+
+    private fun ensureAuthentication() {
+        val user = auth.currentUser
+        if (user != null) {
+            _currentUser.value = user
+            loadUserData(user.uid)
+        } else {
+            auth.signInAnonymously().addOnCompleteListener { task ->
+                if (task.isSuccessful) {
+                    task.result?.user?.let { anonUser ->
+                        _currentUser.value = anonUser
+                        loadUserData(anonUser.uid)
+                    }
+                } else {
+                    _errorMessage.value = "Authentication failed: ${task.exception?.localizedMessage}"
+                }
+            }
         }
     }
 
@@ -109,30 +130,26 @@ class DailyNeedsViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    fun loadUserData(uid: String, phone: String?) {
+    fun loadUserData(uid: String) {
         viewModelScope.launch {
             val profile = repository.getCustomerProfile(uid)
             if (profile != null) {
                 _customerProfile.value = profile
-            } else if (!phone.isNullOrBlank()) {
-                val cleanPhone = phone.removePrefix("+91").trim()
-                _customerProfile.update { it.copy(mobile = cleanPhone) }
             }
             val loadedAddresses = repository.getAddresses(uid)
             _addresses.value = loadedAddresses
+
+            launch {
+                repository.getOrdersFlow(uid).collect { result ->
+                    result.fold(
+                        onSuccess = { userOrders ->
+                            _orders.value = userOrders
+                        },
+                        onFailure = { _ -> }
+                    )
+                }
+            }
         }
-    }
-
-    fun onUserAuthenticated(user: FirebaseUser) {
-        _currentUser.value = user
-        loadUserData(user.uid, user.phoneNumber)
-    }
-
-    fun signOut() {
-        auth.signOut()
-        _currentUser.value = null
-        _customerProfile.value = CustomerProfile()
-        _addresses.value = emptyList()
     }
 
     fun updateProfile(name: String, mobile: String, email: String) {
@@ -266,7 +283,7 @@ class DailyNeedsViewModel(application: Application) : AndroidViewModel(applicati
     ): Result<String> {
         val user = auth.currentUser
         if (user == null) {
-            return Result.failure(Exception("Customer must be authenticated to place an order. Please login."))
+            return Result.failure(Exception("Authentication session missing. Please wait a moment and try again."))
         }
 
         val cart = _cartItems.value

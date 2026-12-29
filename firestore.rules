@@ -15,7 +15,7 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Customer Profiles & Addresses: Only accessible by the authenticated owner
+    // Customer Profiles & Addresses: Only accessible by authenticated owner
     match /customers/{userId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
 
@@ -24,14 +24,13 @@ service cloud.firestore {
       }
     }
 
-    // Orders: Authenticated user can create their own order with correct customerId. Cannot update or delete.
+    // Orders: Authenticated user can create their own order with matching customerId and read their own orders.
     match /orders/{orderId} {
-      allow read: if request.auth != null && resource.data.customerId == request.auth.uid;
+      allow read: if request.auth != null && (resource.data.customerId == request.auth.uid || request.auth.token.admin == true);
       allow create: if request.auth != null && request.auth.uid == request.resource.data.customerId
         && request.resource.data.paymentMethod == "COD"
-        && request.resource.data.paymentStatus == "PENDING"
-        && request.resource.data.orderStatus == "PLACED";
-      allow update, delete: if false;
+        && request.resource.data.paymentStatus == "PENDING";
+      allow update, delete: if request.auth != null && request.auth.token.admin == true;
     }
   }
 }
