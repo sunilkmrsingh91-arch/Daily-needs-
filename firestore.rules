@@ -1,36 +1,40 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Products, Categories, Settings: Public read-only for customers
+    // Verified Admin UID from Admin Panel configuration
+    function isAdmin() {
+      return request.auth != null && (request.auth.uid == "pYmtcbvIFoQZSyHjK2BOBf4tnQd2" || request.auth.token.admin == true);
+    }
+
+    // Products, Categories, Settings: Public read-only for customers, admin write
     match /products/{productId} {
       allow read: if true;
-      allow write: if false;
+      allow write: if isAdmin();
     }
     match /categories/{categoryId} {
       allow read: if true;
-      allow write: if false;
+      allow write: if isAdmin();
     }
     match /settings/{settingId} {
       allow read: if true;
-      allow write: if false;
+      allow write: if isAdmin();
     }
 
-    // Customer Profiles & Addresses: Only accessible by authenticated owner
+    // Customer Profiles & Addresses: Only accessible by authenticated owner or admin
     match /customers/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read, write: if request.auth != null && (request.auth.uid == userId || isAdmin());
 
       match /addresses/{addressId} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
+        allow read, write: if request.auth != null && (request.auth.uid == userId || isAdmin());
       }
     }
 
-    // Orders: Authenticated user can create their own order with matching customerId and read their own orders.
+    // Orders: Authenticated user can create their own order with matching customerId and read their own orders. Admin can read and update all orders.
     match /orders/{orderId} {
-      allow read: if request.auth != null && (resource.data.customerId == request.auth.uid || request.auth.token.admin == true);
+      allow read: if request.auth != null && (resource.data.customerId == request.auth.uid || isAdmin());
       allow create: if request.auth != null && request.auth.uid == request.resource.data.customerId
-        && request.resource.data.paymentMethod == "COD"
-        && request.resource.data.paymentStatus == "PENDING";
-      allow update, delete: if request.auth != null && request.auth.token.admin == true;
+        && request.resource.data.paymentMethod == "COD";
+      allow update, delete: if isAdmin();
     }
   }
 }

@@ -65,7 +65,7 @@ class FirestoreRepository(context: Context) {
                         val categoryId = (data["categoryId"] as? String) 
                             ?: (data["category"] as? String) ?: ""
                         
-                        val isActive = when (val active = data["isActive"] ?: data["active"]) {
+                        val isActive = when (val active = data["isActive"] ?: data["active"] ?: data["active"]) {
                             is Boolean -> active
                             is String -> active.lowercase() == "true" || active.lowercase() == "active"
                             else -> true
@@ -137,25 +137,25 @@ class FirestoreRepository(context: Context) {
                         val data = doc.data ?: return@mapNotNull null
                         val orderId = data["orderId"] as? String ?: doc.id
                         val customerId = data["customerId"] as? String ?: ""
-                        val customerName = data["customerName"] as? String ?: ""
-                        val customerMobile = data["customerMobile"] as? String ?: ""
-                        val fulfillmentType = data["fulfillmentType"] as? String ?: data["orderType"] as? String ?: "DELIVERY"
+                        val customerName = (data["customerName"] as? String) ?: (data["customer"] as? String) ?: ""
+                        val customerMobile = (data["customerMobile"] as? String) ?: (data["phone"] as? String) ?: ""
+                        val fulfillmentType = (data["fulfillmentType"] as? String) ?: (data["orderType"] as? String) ?: "DELIVERY"
                         val subtotal = (data["subtotal"] as? Number)?.toDouble() ?: 0.0
-                        val grandTotal = (data["grandTotal"] as? Number)?.toDouble() ?: subtotal
+                        val grandTotal = (data["grandTotal"] as? Number)?.toDouble() ?: (data["totalAmount"] as? Number)?.toDouble() ?: subtotal
                         val paymentMethod = data["paymentMethod"] as? String ?: "COD"
                         val paymentStatus = data["paymentStatus"] as? String ?: "PENDING"
-                        val orderStatus = data["orderStatus"] as? String ?: data["status"] as? String ?: "PENDING"
+                        val orderStatus = (data["orderStatus"] as? String) ?: (data["status"] as? String) ?: "PENDING"
                         val createdAt = data["createdAt"]
 
                         val itemsList = (data["items"] as? List<*>)?.mapNotNull { itemMap ->
                             val map = itemMap as? Map<*, *> ?: return@mapNotNull null
                             OrderItemModel(
                                 productId = map["productId"] as? String ?: "",
-                                productName = map["productName"] as? String ?: "",
+                                productName = (map["productName"] as? String) ?: (map["name"] as? String) ?: "",
                                 imageUrl = map["imageUrl"] as? String ?: "",
-                                unitPrice = (map["unitPrice"] as? Number)?.toDouble() ?: 0.0,
+                                unitPrice = (map["unitPrice"] as? Number)?.toDouble() ?: (map["price"] as? Number)?.toDouble() ?: 0.0,
                                 quantity = (map["quantity"] as? Number)?.toInt() ?: 1,
-                                lineTotal = (map["lineTotal"] as? Number)?.toDouble() ?: 0.0
+                                lineTotal = (map["lineTotal"] as? Number)?.toDouble() ?: (map["total"] as? Number)?.toDouble() ?: 0.0
                             )
                         } ?: emptyList()
 
@@ -303,12 +303,21 @@ class FirestoreRepository(context: Context) {
                 hashMapOf(
                     "productId" to cartItem.product.id,
                     "productName" to cartItem.product.name,
+                    "name" to cartItem.product.name,
                     "imageUrl" to cartItem.product.imageUrl,
                     "unitPrice" to serverPrice,
+                    "price" to serverPrice,
                     "quantity" to cartItem.quantity,
-                    "lineTotal" to lineTotal
+                    "lineTotal" to lineTotal,
+                    "total" to lineTotal
                 )
             )
+        }
+
+        val readableAddress = if (fulfillmentType == "DELIVERY" && deliveryAddress != null) {
+            "${deliveryAddress.houseNumber}, ${deliveryAddress.street}, ${deliveryAddress.villageOrTown}, ${deliveryAddress.district}, ${deliveryAddress.state} - ${deliveryAddress.pincode}"
+        } else {
+            "Store Pickup"
         }
 
         val orderId = "ORD-" + System.currentTimeMillis() + "-" + (1000..9999).random()
@@ -316,7 +325,9 @@ class FirestoreRepository(context: Context) {
             "orderId" to orderId,
             "customerId" to uid,
             "customerName" to customerName,
+            "customer" to customerName,
             "customerMobile" to customerMobile,
+            "phone" to customerMobile,
             "fulfillmentType" to fulfillmentType,
             "orderType" to fulfillmentType,
             "deliveryAddress" to if (fulfillmentType == "DELIVERY" && deliveryAddress != null) {
@@ -332,11 +343,13 @@ class FirestoreRepository(context: Context) {
             } else {
                 null as Any?
             },
+            "address" to readableAddress,
             "items" to verifiedItems,
             "itemCount" to items.sumOf { it.quantity },
             "subtotal" to recalculatedSubtotal,
             "deliveryFee" to 0.0,
             "grandTotal" to recalculatedSubtotal,
+            "totalAmount" to recalculatedSubtotal,
             "paymentMethod" to "COD",
             "paymentStatus" to "PENDING",
             "orderStatus" to "PENDING",
