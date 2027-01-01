@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,7 +34,7 @@ fun OrdersScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("मेरे ऑर्डर्स (My Orders)", color = Color.White) },
+                title = { Text("मेरे ऑर्डर्स (My Orders & Status)", color = Color.White) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
@@ -75,17 +76,21 @@ fun OrdersScreen(
 
 @Composable
 fun OrderCard(order: OrderModel) {
+    val statusUpper = order.orderStatus.uppercase().trim()
+    val isAccepted = statusUpper == "ACCEPTED"
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = if (isAccepted) androidx.compose.foundation.BorderStroke(1.5.dp, DailyGreenPrimary) else null
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -99,6 +104,35 @@ fun OrderCard(order: OrderModel) {
                     color = DailyGreenDark
                 )
                 OrderStatusBadge(status = order.orderStatus)
+            }
+
+            // Highlight message for Accepted or other key states
+            val statusMessage = getHindiStatusMessage(statusUpper)
+            Surface(
+                color = if (isAccepted) DailyGreenLight else Color(0xFFF3F4F6),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (isAccepted || statusUpper == "DELIVERED") {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = "Status",
+                            tint = if (isAccepted) DailyGreenPrimary else Color(0xFF047857),
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(
+                        text = statusMessage,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isAccepted) DailyGreenDark else Color.DarkGray
+                    )
+                }
             }
 
             HorizontalDivider()
@@ -128,19 +162,34 @@ fun OrderCard(order: OrderModel) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(text = "Grand Total", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Text(text = "₹${order.grandTotal.toInt()}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = DailyGreenPrimary)
+                Text(text = "Grand Total (COD)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(text = "₹${order.grandTotal.toInt()}", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = DailyGreenPrimary)
             }
         }
     }
 }
 
+fun getHindiStatusMessage(status: String): String {
+    return when (status) {
+        "PENDING", "PLACED" -> "आपका ऑर्डर प्राप्त हो गया है और समीक्षाधीन है।"
+        "ACCEPTED" -> "आपका ऑर्डर स्वीकार कर लिया गया है।"
+        "PREPARING" -> "आपका ऑर्डर पैक और तैयार किया जा रहा है।"
+        "READY_FOR_DELIVERY" -> "आपका ऑर्डर डिलीवरी के लिए तैयार है।"
+        "OUT_FOR_DELIVERY" -> "आपका ऑर्डर डिलीवरी के लिए रास्ते में है।"
+        "DELIVERED" -> "आपका ऑर्डर सफलतापूर्वक डिलीवर हो गया है।"
+        "CANCELLED" -> "आपका ऑर्डर रद्द कर दिया गया है।"
+        else -> "वर्तमान स्थिति: $status"
+    }
+}
+
 @Composable
 fun OrderStatusBadge(status: String) {
-    val (bgColor, textColor, label) = when (status.uppercase()) {
+    val upper = status.uppercase().trim()
+    val (bgColor, textColor, label) = when (upper) {
         "PLACED", "PENDING" -> Triple(Color(0xFFFEF3C7), Color(0xFFD97706), "Pending")
-        "ACCEPTED", "PREPARING" -> Triple(Color(0xFFDBEAFE), Color(0xFF1D4ED8), "Preparing")
-        "OUT_FOR_DELIVERY", "READY_FOR_DELIVERY" -> Triple(Color(0xFFE0E7FF), Color(0xFF4338CA), "On the Way")
+        "ACCEPTED" -> Triple(DailyGreenLight, DailyGreenDark, "Accepted")
+        "PREPARING" -> Triple(Color(0xFFDBEAFE), Color(0xFF1D4ED8), "Preparing")
+        "READY_FOR_DELIVERY", "OUT_FOR_DELIVERY" -> Triple(Color(0xFFE0E7FF), Color(0xFF4338CA), "On the Way")
         "DELIVERED" -> Triple(Color(0xFFD1FAE5), Color(0xFF047857), "Delivered")
         "CANCELLED" -> Triple(Color(0xFFFEE2E2), Color(0xFFB91C1C), "Cancelled")
         else -> Triple(Color(0xFFF3F4F6), Color(0xFF374151), status)
