@@ -144,7 +144,17 @@ class FirestoreRepository(context: Context) {
                         val grandTotal = (data["grandTotal"] as? Number)?.toDouble() ?: (data["totalAmount"] as? Number)?.toDouble() ?: subtotal
                         val paymentMethod = data["paymentMethod"] as? String ?: "COD"
                         val paymentStatus = data["paymentStatus"] as? String ?: "PENDING"
-                        val orderStatus = (data["orderStatus"] as? String) ?: (data["status"] as? String) ?: "PENDING"
+                        val rawStatus1 = data["status"] as? String
+                        val rawStatus2 = data["orderStatus"] as? String
+                        val rawStatus3 = data["order_status"] as? String
+                        val rawStatus4 = data["deliveryStatus"] as? String
+                        val rawStatus5 = data["state"] as? String
+
+                        val orderStatus = listOfNotNull(rawStatus1, rawStatus2, rawStatus3, rawStatus4, rawStatus5)
+                            .firstOrNull { it.isNotBlank() && it.uppercase() != "PENDING" && it.uppercase() != "PLACED" }
+                            ?: rawStatus1 
+                            ?: rawStatus2 
+                            ?: "PENDING"
                         val createdAt = data["createdAt"]
 
                         val itemsList = (data["items"] as? List<*>)?.mapNotNull { itemMap ->

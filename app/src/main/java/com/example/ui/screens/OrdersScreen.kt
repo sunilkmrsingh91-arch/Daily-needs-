@@ -76,8 +76,9 @@ fun OrdersScreen(
 
 @Composable
 fun OrderCard(order: OrderModel) {
-    val statusUpper = order.orderStatus.uppercase().trim()
-    val isAccepted = statusUpper == "ACCEPTED"
+    val normStatus = order.orderStatus.uppercase().replace(" ", "_").replace("-", "_").trim()
+    val isAccepted = normStatus == "ACCEPTED"
+    val isDelivered = normStatus == "DELIVERED"
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -107,7 +108,7 @@ fun OrderCard(order: OrderModel) {
             }
 
             // Highlight message for Accepted or other key states
-            val statusMessage = getHindiStatusMessage(statusUpper)
+            val statusMessage = getHindiStatusMessage(order.orderStatus)
             Surface(
                 color = if (isAccepted) DailyGreenLight else Color(0xFFF3F4F6),
                 shape = RoundedCornerShape(8.dp),
@@ -117,7 +118,7 @@ fun OrderCard(order: OrderModel) {
                     modifier = Modifier.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (isAccepted || statusUpper == "DELIVERED") {
+                    if (isAccepted || isDelivered) {
                         Icon(
                             imageVector = Icons.Default.CheckCircle,
                             contentDescription = "Status",
@@ -170,28 +171,30 @@ fun OrderCard(order: OrderModel) {
 }
 
 fun getHindiStatusMessage(status: String): String {
-    return when (status) {
-        "PENDING", "PLACED" -> "आपका ऑर्डर प्राप्त हो गया है और समीक्षाधीन है।"
+    val norm = status.uppercase().replace(" ", "_").replace("-", "_").trim()
+    return when (norm) {
+        "PENDING", "PLACED", "ORDER_PLACED" -> "आपका ऑर्डर प्राप्त हो गया है और समीक्षाधीन है।"
         "ACCEPTED" -> "आपका ऑर्डर स्वीकार कर लिया गया है।"
         "PREPARING" -> "आपका ऑर्डर पैक और तैयार किया जा रहा है।"
-        "READY_FOR_DELIVERY" -> "आपका ऑर्डर डिलीवरी के लिए तैयार है।"
-        "OUT_FOR_DELIVERY" -> "आपका ऑर्डर डिलीवरी के लिए रास्ते में है।"
+        "READY_FOR_DELIVERY", "READY" -> "आपका ऑर्डर डिलीवरी के लिए तैयार है।"
+        "OUT_FOR_DELIVERY", "ON_THE_WAY" -> "आपका ऑर्डर डिलीवरी के लिए रास्ते में है।"
         "DELIVERED" -> "आपका ऑर्डर सफलतापूर्वक डिलीवर हो गया है।"
-        "CANCELLED" -> "आपका ऑर्डर रद्द कर दिया गया है।"
+        "CANCELLED", "CANCELED" -> "आपका ऑर्डर रद्द कर दिया गया है।"
         else -> "वर्तमान स्थिति: $status"
     }
 }
 
 @Composable
 fun OrderStatusBadge(status: String) {
-    val upper = status.uppercase().trim()
-    val (bgColor, textColor, label) = when (upper) {
-        "PLACED", "PENDING" -> Triple(Color(0xFFFEF3C7), Color(0xFFD97706), "Pending")
+    val norm = status.uppercase().replace(" ", "_").replace("-", "_").trim()
+    val (bgColor, textColor, label) = when (norm) {
+        "PLACED", "PENDING", "ORDER_PLACED" -> Triple(Color(0xFFFEF3C7), Color(0xFFD97706), "Pending")
         "ACCEPTED" -> Triple(DailyGreenLight, DailyGreenDark, "Accepted")
         "PREPARING" -> Triple(Color(0xFFDBEAFE), Color(0xFF1D4ED8), "Preparing")
-        "READY_FOR_DELIVERY", "OUT_FOR_DELIVERY" -> Triple(Color(0xFFE0E7FF), Color(0xFF4338CA), "On the Way")
+        "READY_FOR_DELIVERY", "READY" -> Triple(Color(0xFFE0E7FF), Color(0xFF4338CA), "Ready for Delivery")
+        "OUT_FOR_DELIVERY", "ON_THE_WAY" -> Triple(Color(0xFFE0E7FF), Color(0xFF4338CA), "Out for Delivery")
         "DELIVERED" -> Triple(Color(0xFFD1FAE5), Color(0xFF047857), "Delivered")
-        "CANCELLED" -> Triple(Color(0xFFFEE2E2), Color(0xFFB91C1C), "Cancelled")
+        "CANCELLED", "CANCELED" -> Triple(Color(0xFFFEE2E2), Color(0xFFB91C1C), "Cancelled")
         else -> Triple(Color(0xFFF3F4F6), Color(0xFF374151), status)
     }
 

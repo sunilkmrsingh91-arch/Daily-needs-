@@ -55,6 +55,15 @@ fun CheckoutScreen(
     var customerName by remember { mutableStateOf(profile.fullName) }
     var customerMobile by remember { mutableStateOf(profile.mobile) }
 
+    LaunchedEffect(profile) {
+        if (customerName.isBlank() && profile.fullName.isNotBlank()) {
+            customerName = profile.fullName
+        }
+        if (customerMobile.isBlank() && profile.mobile.isNotBlank()) {
+            customerMobile = profile.mobile
+        }
+    }
+
     var isSubmitting by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
     var placedOrderId by remember { mutableStateOf<String?>(null) }
